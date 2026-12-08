@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* KASHAD brand tokens. Night is the default, day is opt-in via data-theme="light". */
+:root {
+  --bg: #0a0e13;
+  --surface: #0f151c;
+  --brand: #d4a054;
+  --text: #f2f1ed;
+  --muted: #8b93a1;
+  --border: rgb(242 241 237 / 0.08);
+  --danger: #e07a6b;
+}
+
+[data-theme="light"] {
+  --bg: #f5f0e8;
+  --surface: #ede6d8;
+  --brand: #8b7355;
+  --text: #2c2416;
+  --muted: #6b5d4f;
+  --border: rgb(44 36 22 / 0.12);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-brand: var(--brand);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--border);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-arabic), var(--font-display), system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-arabic), system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  /* faint dot grid */
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.glass {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}

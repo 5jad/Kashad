@@ -1,0 +1,31 @@
+// Arabic first. When English is enabled this becomes a per-locale dictionary.
+export const t = {
+  tagline: "تصل. تحقق. تؤثر.",
+  heroTitle: "خبرة حقيقية قبل أول وظيفة",
+  heroBody:
+    "كاشاد تربط المبرمجين المبتدئين بمشاريع حقيقية تحت إشراف ومراجعة، فتطلع منها بخبرة موثقة وشهادة، والشركات تشوف شغلك قبل ما توظفك.",
+  ctaProgrammer: "سجّل كمبرمج",
+  ctaClient: "اطرح مشروع",
+  login: "تسجيل الدخول",
+  logout: "تسجيل الخروج",
+  register: "إنشاء حساب",
+  email: "الإيميل",
+  password: "كلمة المرور",
+  fullName: "الاسم الكامل",
+  iAm: "أنا",
+  roleProgrammer: "مبرمج",
+  roleClient: "صاحب مشروع / شركة",
+  noAccount: "ما عندك حساب؟",
+  haveAccount: "عندك حساب؟",
+  passwordHint: "10 أحرف على الأقل.",
+  welcome: "أهلاً",
+  yourRoles: "أدوارك",
+  loading: "جاري التحميل…",
+  genericError: "صار خطأ، حاول مرة ثانية.",
+  roles: {
+    programmer: "مبرمج",
+    client: "صاحب مشروع / شركة",
+    reviewer: "مشرف / مراجع",
+    admin: "إدارة",
+  } as Record<string, string>,
+} as const;

@@ -1,0 +1,49 @@
+[project]
+name = "kashad-backend"
+version = "0.1.0"
+description = "KASHAD backend: Django + Django Ninja API"
+requires-python = ">=3.13"
+dependencies = [
+    "celery>=5.4",
+    "channels>=4.2",
+    "channels-redis>=4.2",
+    "django>=5.2,<6",
+    "django-cors-headers>=4.4",
+    "django-environ>=0.11",
+    "django-ninja>=1.4",
+    "django-storages[s3]>=1.14",
+    "email-validator>=2.4.0",
+    "httpx>=0.27",
+    "packaging>=26.4",
+    "psycopg[binary]>=3.2",
+    "redis>=5",
+    "uuid6>=2024.7",
+    "uvicorn[standard]>=0.30",
+    "whitenoise>=6.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "daphne>=4.2.3",
+    "factory-boy>=3.3.3",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DJ", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]  # Arabic text in strings/comments

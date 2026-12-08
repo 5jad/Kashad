@@ -1,0 +1,65 @@
+from django.conf import settings
+from django.http import Http404
+from ninja import NinjaAPI
+from ninja.errors import AuthenticationError, HttpError, ValidationError
+
+from apps.accounts.api import admin_router as accounts_admin_router
+from apps.accounts.api import router as accounts_router
+from apps.core.api import router as core_router
+from apps.core.errors import ApiError
+from apps.core.state_machine import InvalidTransition
+
+api = NinjaAPI(
+    title="KASHAD API",
+    version="1",
+    urls_namespace="api-v1",
+    docs_url="/docs" if settings.DEBUG else None,
+)
+
+
+def _error(request, status: int, code: str, message: str, details: dict | None = None):
+    return api.create_response(
+        request, {"code": code, "message": message, "details": details or {}}, status=status
+    )
+
+
+@api.exception_handler(ApiError)
+def on_api_error(request, exc: ApiError):
+    return _error(request, exc.status, exc.code, exc.message, exc.details)
+
+
+@api.exception_handler(ValidationError)
+def on_validation_error(request, exc: ValidationError):
+    return _error(request, 422, "validation_error", "البيانات المرسلة غير صحيحة.", {"errors": exc.errors})
+
+
+@api.exception_handler(AuthenticationError)
+def on_auth_error(request, exc):
+    return _error(request, 401, "not_authenticated", "لازم تسجل دخول.")
+
+
+@api.exception_handler(InvalidTransition)
+def on_invalid_transition(request, exc: InvalidTransition):
+    return _error(
+        request,
+        409,
+        "invalid_transition",
+        "هذا الإجراء غير مسموح بالحالة الحالية.",
+        {"from": exc.current, "to": exc.target},
+    )
+
+
+@api.exception_handler(Http404)
+def on_not_found(request, exc):
+    return _error(request, 404, "not_found", "غير موجود.")
+
+
+@api.exception_handler(HttpError)
+def on_http_error(request, exc: HttpError):
+    code = "csrf_failed" if "CSRF" in str(exc) else "http_error"
+    return _error(request, exc.status_code, code, str(exc))
+
+
+api.add_router("/", core_router)
+api.add_router("/", accounts_router)
+api.add_router("/admin", accounts_admin_router)
