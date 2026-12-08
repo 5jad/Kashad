@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
+import { Turnstile, turnstileEnabled } from "@/components/turnstile";
 import { Button, Field, Input } from "@/components/ui";
 import { ApiError, auth } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -14,6 +15,8 @@ export function RegisterForm({ initialRolePromise }: { initialRolePromise: Promi
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [resetKey, setResetKey] = useState(0);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,6 +30,7 @@ export function RegisterForm({ initialRolePromise }: { initialRolePromise: Promi
         password: String(form.get("password")),
         full_name: String(form.get("full_name")),
         role,
+        turnstile_token: token ?? undefined,
       });
       router.push("/dashboard");
     } catch (err) {
@@ -39,6 +43,7 @@ export function RegisterForm({ initialRolePromise }: { initialRolePromise: Promi
       }
     } finally {
       setPending(false);
+      setResetKey((k) => k + 1);
     }
   }
 
@@ -69,8 +74,9 @@ export function RegisterForm({ initialRolePromise }: { initialRolePromise: Promi
       <Field label={t.password} hint={t.passwordHint} error={fieldErrors.password}>
         <Input name="password" type="password" dir="ltr" autoComplete="new-password" required minLength={10} />
       </Field>
+      <Turnstile onToken={setToken} resetKey={resetKey} />
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <Button type="submit" disabled={pending}>{pending ? t.loading : t.register}</Button>
+      <Button type="submit" disabled={pending || (turnstileEnabled && !token)}>{pending ? t.loading : t.register}</Button>
     </form>
   );
 }

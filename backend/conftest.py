@@ -39,3 +39,29 @@ def logged_in(client, make_user):
         return client, user
 
     return _login
+
+
+@pytest.fixture
+def json_client():
+    """Client with JSON helpers: c.get/post/patch/put/delete(path, data) against /api/v1."""
+
+    class JsonClient(Client):
+        def call(self, method: str, path: str, data=None):
+            kwargs = {"content_type": "application/json"} if data is not None else {}
+            fn = getattr(self, method)
+            return fn(f"/api/v1{path}", data, **kwargs) if data is not None else fn(f"/api/v1{path}")
+
+    return JsonClient
+
+
+@pytest.fixture
+def api_as(make_user, json_client):
+    """api_as(roles=("programmer",), email=...) -> (call, user). call("post", "/path", {...})"""
+
+    def _as(**kwargs):
+        user = make_user(**kwargs)
+        c = json_client()
+        c.force_login(user)
+        return c.call, user
+
+    return _as

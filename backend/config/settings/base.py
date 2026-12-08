@@ -24,6 +24,10 @@ INSTALLED_APPS = [
     "channels",
     "apps.core",
     "apps.accounts",
+    "apps.catalog",
+    "apps.profiles",
+    "apps.organizations",
+    "apps.assessments",
 ]
 
 MIDDLEWARE = [
@@ -161,3 +165,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
 }
+
+# --- Assessments ------------------------------------------------------------
+ASSESSMENT_PASS_MARK = env.int("ASSESSMENT_PASS_MARK", default=60)  # score out of 100
+ASSESSMENT_RETRY_DAYS = env.int("ASSESSMENT_RETRY_DAYS", default=14)  # after a fail or an expired attempt

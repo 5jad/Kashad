@@ -1,13 +1,20 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, HttpError, ValidationError
 
 from apps.accounts.api import admin_router as accounts_admin_router
 from apps.accounts.api import router as accounts_router
+from apps.assessments.api import review_router as assessments_review_router
+from apps.assessments.api import router as assessments_router
+from apps.catalog.api import router as catalog_router
 from apps.core.api import router as core_router
 from apps.core.errors import ApiError
 from apps.core.state_machine import InvalidTransition
+from apps.organizations.api import admin_router as organizations_admin_router
+from apps.organizations.api import router as organizations_router
+from apps.profiles.api import router as profiles_router
 
 api = NinjaAPI(
     title="KASHAD API",
@@ -31,6 +38,12 @@ def on_api_error(request, exc: ApiError):
 @api.exception_handler(ValidationError)
 def on_validation_error(request, exc: ValidationError):
     return _error(request, 422, "validation_error", "البيانات المرسلة غير صحيحة.", {"errors": exc.errors})
+
+
+@api.exception_handler(DjangoValidationError)
+def on_model_validation_error(request, exc: DjangoValidationError):
+    details = exc.message_dict if hasattr(exc, "error_dict") else {"__all__": exc.messages}
+    return _error(request, 422, "validation_error", "البيانات المرسلة غير صحيحة.", {"fields": details})
 
 
 @api.exception_handler(AuthenticationError)
@@ -62,4 +75,10 @@ def on_http_error(request, exc: HttpError):
 
 api.add_router("/", core_router)
 api.add_router("/", accounts_router)
+api.add_router("/", catalog_router)
+api.add_router("/", profiles_router)
+api.add_router("/", organizations_router)
+api.add_router("/", assessments_router)
+api.add_router("/review", assessments_review_router)
 api.add_router("/admin", accounts_admin_router)
+api.add_router("/admin", organizations_admin_router)

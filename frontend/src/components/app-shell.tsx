@@ -1,0 +1,81 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Logo } from "@/components/logo";
+import { ApiError, auth, type Me } from "@/lib/api";
+import { t } from "@/lib/i18n";
+
+type MeContextValue = { me: Me; refresh: () => Promise<void> };
+const MeContext = createContext<MeContextValue | null>(null);
+
+export function useMe(): MeContextValue {
+  const ctx = use(MeContext);
+  if (!ctx) throw new Error("useMe must be used inside <AppShell>");
+  return ctx;
+}
+
+const NAV: { href: string; label: string; roles: string[] }[] = [
+  { href: "/dashboard", label: t.nav.dashboard, roles: [] },
+  { href: "/me/profile", label: t.nav.profile, roles: ["programmer"] },
+  { href: "/assessment/entry", label: t.nav.assessment, roles: ["programmer"] },
+  { href: "/org", label: t.nav.organizations, roles: ["client"] },
+  { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },
+];
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [me, setMe] = useState<Me | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setMe(await auth.me());
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) router.replace("/login");
+    }
+  }, [router]);
+
+  useEffect(() => {
+    // Load the signed-in user once when the shell mounts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+  }, [refresh]);
+
+  if (!me) return <p className="p-10 text-muted">{t.loading}</p>;
+
+  const links = NAV.filter((n) => n.roles.length === 0 || n.roles.some((r) => me.roles.includes(r)));
+  return (
+    <MeContext value={{ me, refresh }}>
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 py-6">
+          <Link href="/dashboard"><Logo /></Link>
+          <nav className="flex flex-wrap items-center gap-1 text-sm">
+            {links.map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={`rounded-lg px-3 py-2 transition ${
+                  pathname.startsWith(n.href) ? "bg-surface text-brand" : "text-muted hover:text-text"
+                }`}
+              >
+                {n.label}
+              </Link>
+            ))}
+            <button
+              onClick={async () => {
+                await auth.logout();
+                router.replace("/login");
+              }}
+              className="rounded-lg px-3 py-2 text-muted hover:text-danger"
+            >
+              {t.logout}
+            </button>
+          </nav>
+        </header>
+        <main className="flex-1 pb-16">{children}</main>
+      </div>
+    </MeContext>
+  );
+}
