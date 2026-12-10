@@ -42,6 +42,11 @@ class StateMachineMixin:
         )
         transaction.on_commit(
             lambda: status_changed.send(
-                sender=type(self), instance=self, from_status=current, to_status=to, actor=actor
+                sender=type(self),
+                instance=self,
+                from_status=current,
+                to_status=to,
+                actor=actor,
+                reason=reason,
             )
         )

@@ -493,3 +493,18 @@ def github_webhook(request):
     except ValueError:
         return Status(202, {"stored": 0})
     return Status(200, {"stored": webhooks.handle(event, delivery, payload)})
+
+
+class ResumeIn(Schema):
+    note: str = Field(min_length=10, max_length=1000)
+
+
+@review_router.post("/projects/{project_id}/resume", response=WorkspaceOut)
+def resume_project(request, project_id: UUID, payload: ResumeIn):
+    """Supervisor brings a stalled project back to work after talking to the team."""
+    project = get_object_or_404(Project, pk=project_id)
+    role = services.require_role(request.user, project, "reviewer", "admin")
+    if project.status != "at_risk":
+        raise ApiError(409, "not_at_risk", "المشروع مو متعثر.")
+    project.transition("in_progress", actor=request.user, reason=payload.note)
+    return _workspace(project, role)

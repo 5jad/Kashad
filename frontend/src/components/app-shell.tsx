@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Logo } from "@/components/logo";
+import { NotificationBell } from "@/components/notification-bell";
+import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { ApiError, auth, type Me } from "@/lib/api";
 import { t } from "@/lib/i18n";
 
@@ -70,6 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {n.label}
               </Link>
             ))}
+            <NotificationBell />
             <button
               onClick={async () => {
                 await auth.logout();
@@ -81,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </nav>
         </header>
+        {!me.email_verified && <VerifyEmailBanner email={me.email} />}
         <main className="flex-1 pb-16">{children}</main>
       </div>
     </MeContext>

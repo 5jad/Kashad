@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -31,6 +32,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.execution",
     "apps.progress",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -162,6 +164,11 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE: dict = {
     "projects-auto-accept": {"task": "apps.progress.tasks.auto_accept", "schedule": 60 * 60},
     "projects-close-warranty": {"task": "apps.progress.tasks.close_warranty", "schedule": 60 * 60},
+    "deadlines-scan": {"task": "apps.execution.tasks.scan_deadlines", "schedule": crontab(hour=8, minute=0)},
+    "notifications-digest": {
+        "task": "apps.notifications.tasks.daily_digest",
+        "schedule": crontab(hour=18, minute=0),
+    },
 }
 
 LOGGING = {
@@ -190,3 +197,16 @@ GITHUB_WEBHOOK_SECRET = env("GITHUB_WEBHOOK_SECRET", default="")
 # --- Project closing -----------------------------------------------------------
 ACCEPT_DAYS = env.int("ACCEPT_DAYS", default=7)  # client silence after delivery counts as acceptance
 WARRANTY_DAYS = env.int("WARRANTY_DAYS", default=14)
+
+# --- Email & notifications ---------------------------------------------------
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="KASHAD <no-reply@localhost>")
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+EMAIL_BACKEND = (
+    "apps.core.email.ResendBackend" if RESEND_API_KEY else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_VERIFY_MAX_AGE = 60 * 60 * 48  # seconds
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 2
+# Late projects (deadlines.scan)
+AT_RISK_DAYS_LATE = env.int("AT_RISK_DAYS_LATE", default=3)
+AT_RISK_DAYS_SILENT = env.int("AT_RISK_DAYS_SILENT", default=5)

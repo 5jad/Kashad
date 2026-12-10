@@ -16,6 +16,9 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold">{t.login}</h1>
         </div>
         <LoginForm />
+        <p className="mt-4 text-center text-sm">
+          <Link href="/forgot-password" className="text-muted hover:text-brand">نسيت كلمة المرور؟</Link>
+        </p>
         <p className="mt-6 text-center text-sm text-muted">
           {t.noAccount} <Link href="/register" className="text-brand">{t.register}</Link>
         </p>

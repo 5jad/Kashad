@@ -66,3 +66,18 @@ class AdminUserOut(MeOut):
 class AdminRolesIn(Schema):
     is_reviewer: bool | None = None
     is_active: bool | None = None
+
+
+class TokenIn(Schema):
+    token: str = Field(max_length=500)
+
+
+class EmailIn(Schema):
+    email: EmailStr
+    turnstile_token: str | None = None
+
+
+class PasswordResetConfirmIn(Schema):
+    uid: str = Field(max_length=100)
+    token: str = Field(max_length=100)
+    new_password: str = Field(min_length=10, max_length=128)

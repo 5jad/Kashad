@@ -10,6 +10,7 @@ from apps.catalog.models import Technology
 from apps.core.audit import audit
 from apps.core.errors import ApiError
 from apps.core.money import split_price
+from apps.notifications import events
 from apps.profiles.models import Level, ProgrammerProfile, ProgrammerSkill, ProgrammerStatus, SkillSource
 
 from .models import (
@@ -350,6 +351,7 @@ def reject(app: Application, actor, note: str, request=None) -> Application:
     )
     app.save()
     audit("application.reject", actor=actor, target=app, request=request)
+    events.application_rejected(app)
     return app
 
 
@@ -388,4 +390,5 @@ def select(app: Application, actor, request=None) -> Assignment:
         )
         project.transition(ProjectStatus.IN_PROGRESS, actor=actor)
     audit("application.select", actor=actor, target=app, data={"seat": str(seat.pk)}, request=request)
+    events.application_accepted(app)
     return assignment

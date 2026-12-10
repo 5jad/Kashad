@@ -460,6 +460,8 @@ export const work = {
   reviewMilestone: (id: string, body: ReviewBody) => api<Workspace>(`/review/milestones/${id}`, { method: "POST", body }),
   deliver: (id: string, body: { comments: string; rating: number }) =>
     api<Workspace>(`/review/projects/${id}/deliver`, { method: "POST", body }),
+  resume: (id: string, note: string) =>
+    api<Workspace>(`/review/projects/${id}/resume`, { method: "POST", body: { note } }),
   linkRepo: (id: string, github_repo: string) =>
     api<Workspace>(`/review/projects/${id}/repo`, { method: "PUT", body: { github_repo } }),
 };
@@ -531,3 +533,53 @@ export const progress = {
     api<Closing>(`/projects/${id}/rate-client`, { method: "POST", body }),
   mine: () => api<Progress>("/me/progress"),
 };
+
+// ---------- Sprint 5: notifications, chat, account emails ----------
+
+export type AppNotification = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  url: string;
+  read: boolean;
+  created_at: string;
+};
+export type ChatRoom = "team" | "client";
+export type ChatMessage = {
+  id: string;
+  room: ChatRoom;
+  author_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+  mine?: boolean;
+};
+
+export const notifications = {
+  list: (unreadOnly = false) =>
+    api<{ unread: number; items: AppNotification[] }>(`/notifications${unreadOnly ? "?unread_only=true" : ""}`),
+  read: (ids: string[]) => api<void>("/notifications/read", { method: "POST", body: { ids } }),
+  readAll: () => api<void>("/notifications/read", { method: "POST", body: { all: true } }),
+};
+
+export const chat = {
+  rooms: (projectId: string) => api<{ rooms: ChatRoom[] }>(`/projects/${projectId}/chat`),
+  history: (projectId: string, room: ChatRoom) => api<ChatMessage[]>(`/projects/${projectId}/chat/${room}`),
+  send: (projectId: string, room: ChatRoom, body: string) =>
+    api<ChatMessage>(`/projects/${projectId}/chat/${room}`, { method: "POST", body: { body } }),
+};
+
+export const accountEmails = {
+  resendVerification: () => api<void>("/auth/verify-email/send", { method: "POST" }),
+  verify: (token: string) => api<void>("/auth/verify-email", { method: "POST", body: { token } }),
+  requestReset: (email: string, turnstile_token?: string) =>
+    api<void>("/auth/password-reset", { method: "POST", body: { email, turnstile_token } }),
+  confirmReset: (uid: string, token: string, new_password: string) =>
+    api<void>("/auth/password-reset/confirm", { method: "POST", body: { uid, token, new_password } }),
+};
+
+/** WebSocket URL on the API host (ws:// locally, wss:// behind Cloudflare). */
+export function wsUrl(path: string): string {
+  return `${API_URL.replace(/^http/, "ws")}${path}`;
+}

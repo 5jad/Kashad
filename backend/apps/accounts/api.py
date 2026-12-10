@@ -1,10 +1,14 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from ninja import Router, Status
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.utils import check_csrf
@@ -13,7 +17,7 @@ from apps.core import ratelimit
 from apps.core.audit import audit, client_ip
 from apps.core.errors import ApiError
 
-from . import turnstile
+from . import emails, turnstile
 from .models import User
 from .permissions import admin_only, authenticated
 from .schemas import (
@@ -21,11 +25,14 @@ from .schemas import (
     AdminRolesIn,
     AdminUserOut,
     CsrfOut,
+    EmailIn,
     LoginIn,
     MeOut,
     MeUpdateIn,
     PasswordChangeIn,
+    PasswordResetConfirmIn,
     RegisterIn,
+    TokenIn,
 )
 
 router = Router(tags=["auth"])
@@ -81,6 +88,7 @@ def register(request, payload: RegisterIn):
         raise ApiError(409, "email_taken", "هذا الإيميل مسجل مسبقاً.") from None
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    transaction.on_commit(lambda: emails.send_verification.delay(str(user.pk)))
     audit("auth.register", actor=user, target=user, data={"role": payload.role}, request=request)
     return Status(201, user)
 
@@ -106,6 +114,64 @@ def login_view(request, payload: LoginIn):
 @router.post("/auth/logout", response={204: None}, auth=authenticated)
 def logout_view(request):
     logout(request)
+    return Status(204, None)
+
+
+@router.post("/auth/verify-email/send", response={204: None}, auth=authenticated)
+def resend_verification(request):
+    ratelimit.hit(f"verify-send:{request.user.pk}", limit=3, window_seconds=3600)
+    if request.user.email_verified_at is None:
+        emails.send_verification.delay(str(request.user.pk))
+    return Status(204, None)
+
+
+@router.post("/auth/verify-email", response={204: None}, auth=None)
+def verify_email(request, payload: TokenIn):
+    _require_csrf(request)
+    ratelimit.hit(f"verify:{client_ip(request)}", limit=30, window_seconds=3600)
+    user = emails.read_verify_token(payload.token)
+    if user is None:
+        raise ApiError(400, "invalid_token", "الرابط غلط أو منتهي. اطلب رابط جديد.")
+    if user.email_verified_at is None:
+        user.email_verified_at = timezone.now()
+        user.save(update_fields=["email_verified_at", "updated_at"])
+        audit("auth.email_verified", actor=user, target=user, request=request)
+    return Status(204, None)
+
+
+@router.post("/auth/password-reset", response={204: None}, auth=None)
+def password_reset(request, payload: EmailIn):
+    """Always 204, so the endpoint can't be used to find out which emails have accounts."""
+    _require_csrf(request)
+    ip = client_ip(request)
+    ratelimit.hit(f"reset:{ip}", limit=10, window_seconds=3600)
+    ratelimit.hit(f"reset:{payload.email.lower()}", limit=3, window_seconds=3600)
+    if not turnstile.verify(payload.turnstile_token, ip):
+        raise ApiError(400, "captcha_failed", "فشل التحقق من أنك إنسان.")
+    user = User.objects.filter(email__iexact=payload.email, is_active=True).first()
+    if user is not None:
+        emails.send_password_reset.delay(str(user.pk))
+    return Status(204, None)
+
+
+@router.post("/auth/password-reset/confirm", response={204: None}, auth=None)
+def password_reset_confirm(request, payload: PasswordResetConfirmIn):
+    _require_csrf(request)
+    ratelimit.hit(f"reset-confirm:{client_ip(request)}", limit=20, window_seconds=3600)
+    try:
+        user = User.objects.get(pk=force_str(urlsafe_base64_decode(payload.uid)), is_active=True)
+    except (User.DoesNotExist, ValueError, DjangoValidationError):
+        user = None
+    if user is None or not default_token_generator.check_token(user, payload.token):
+        raise ApiError(400, "invalid_token", "الرابط غلط أو منتهي أو مستخدم. اطلب رابط جديد.")
+    if errors := _password_errors(payload.new_password, user):
+        raise ApiError(422, "weak_password", "كلمة المرور ضعيفة.", {"password": errors})
+    user.set_password(payload.new_password)
+    if user.email_verified_at is None:
+        user.email_verified_at = timezone.now()  # they proved they read this inbox
+    user.save()
+    # Sessions are tied to the password hash, so every other login ends here.
+    audit("auth.password_reset", actor=user, target=user, request=request)
     return Status(204, None)
 
 

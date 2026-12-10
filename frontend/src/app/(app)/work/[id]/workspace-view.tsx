@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useMe } from "@/components/app-shell";
 import { ClosingPanel } from "@/components/closing-panel";
+import { ProjectChat } from "@/components/project-chat";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
 import { ApiError, work, type Activity, type WorkMilestone, type Workspace } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -12,6 +14,7 @@ const fetchAll = (id: string) =>
   work.workspace(id).then(async (w) => [w, w.my_role === "client" ? [] : await work.activity(id)] as const);
 
 export function WorkspaceView({ id }: { id: string }) {
+  const { me } = useMe();
   const [ws, setWs] = useState<Workspace | null>(null);
   const [feed, setFeed] = useState<Activity[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,8 @@ export function WorkspaceView({ id }: { id: string }) {
         {ws.delivered_at && <p className="mt-4 text-sm text-brand">انسلّم المشروع بتاريخ {formatDate(ws.delivered_at)}.</p>}
       </Card>
 
+      {ws.status === "at_risk" && <AtRisk projectId={ws.id} supervisor={supervisor} onDone={setWs} />}
+
       <ClosingPanel projectId={ws.id} status={ws.status} />
 
       {ws.milestones.length === 0 && (
@@ -79,6 +84,8 @@ export function WorkspaceView({ id }: { id: string }) {
 
       {supervisor && working && <AddMilestone projectId={ws.id} isPaid={ws.category === "paid"} onDone={reload} />}
       {supervisor && ws.can_deliver && <Deliver projectId={ws.id} onDone={setWs} />}
+
+      <ProjectChat projectId={ws.id} status={ws.status} myId={me.id} />
 
       {ws.my_role !== "client" && (
         <Card>
@@ -351,6 +358,40 @@ function Deliver({ projectId, onDone }: { projectId: string; onDone: (w: Workspa
           <ErrorText>{error}</ErrorText>
         </div>
       </form>
+    </Card>
+  );
+}
+
+function AtRisk({ projectId, supervisor, onDone }: { projectId: string; supervisor: boolean; onDone: (w: Workspace) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card className="border-danger/60">
+      <h2 className="font-semibold text-danger">المشروع متعثر</h2>
+      <p className="mt-2 text-sm leading-7 text-muted">
+        {supervisor
+          ? "تأخر عن موعده أو ماكو نشاط عليه من أيام. تواصل ويا الفريق، وإذا اتفقتوا على خطة رجّعه للتنفيذ."
+          : "المشروع تأخر أو ماكو نشاط عليه من أيام. كمّلوا الشغل، وإذا اكو مشكلة كتبوها للمشرف بالمحادثة."}
+      </p>
+      {supervisor && (
+        <form
+          className="mt-4 flex flex-col gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            try {
+              onDone(await work.resume(projectId, String(new FormData(e.currentTarget).get("note"))));
+            } catch (err) {
+              setError(err instanceof ApiError ? err.message : t.genericError);
+            }
+          }}
+        >
+          <Field label="شنو اتفقتوا؟">
+            <Textarea name="note" rows={2} minLength={10} maxLength={1000} required />
+          </Field>
+          {error && <ErrorText>{error}</ErrorText>}
+          <Button type="submit">رجوع للتنفيذ</Button>
+        </form>
+      )}
     </Card>
   );
 }

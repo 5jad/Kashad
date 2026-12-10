@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.core.audit import audit
 from apps.core.errors import ApiError
+from apps.notifications import events
 from apps.organizations.models import OrganizationMember
 from apps.profiles.models import ProgrammerProfile
 from apps.projects.models import Assignment, AssignmentStatus, Category, Project, ProjectStatus
@@ -115,6 +116,7 @@ def review_milestone(m: Milestone, actor, *, decision: str, comments: str, reque
         comments=comments,
     )
     audit("milestone.review", actor=actor, target=m, data={"decision": decision}, request=request)
+    events.milestone_reviewed(m, decision == Review.Decision.APPROVED)
     return m
 
 
@@ -156,6 +158,7 @@ def create_task(
     task.assignees.set(assignees)
     _sync_milestone(milestone, actor)
     audit("task.create", actor=actor, target=task, request=request)
+    events.task_assigned(task, [p.user for p in assignees])
     return task
 
 
@@ -191,6 +194,7 @@ def submit_task(task: Task, actor, *, pr_url: str, note: str, request=None) -> T
         TaskComment.objects.create(task=task, author=actor, body=note.strip())
     task.transition(TaskStatus.IN_REVIEW, actor=actor)
     audit("task.submit", actor=actor, target=task, request=request)
+    events.task_submitted(task)
     return task
 
 
@@ -231,6 +235,7 @@ def review_task(task: Task, actor, *, decision: str, comments: str, rating: int 
         data={"decision": decision, "rating": rating},
         request=request,
     )
+    events.task_reviewed(task, decision == Review.Decision.APPROVED)
     return task
 
 

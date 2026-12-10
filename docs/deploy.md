@@ -60,3 +60,21 @@ docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U kashad kas
 ```
 
 وثيقة التصميم (قسم 7) فيها مهمة Celery يومية ترفعها مشفرة لـ R2. تنضاف لما R2 يتفعل.
+
+
+## 6. الإيميل (Resend)
+
+1. سوّي حساب بـ Resend وضيف الدومين، وحط سجلات DNS (SPF و DKIM) اللي يعطيك إياها بـ Cloudflare DNS.
+2. سوّي API key بصلاحية «Sending access» بس، وحطه **بـ `infra/.env` على السيرفر فقط** بـ `RESEND_API_KEY`. لا تحطه بالريبو ولا بالتشات.
+3. حط `DEFAULT_FROM_EMAIL` بعنوان من الدومين المؤكد، و`FRONTEND_URL` برابط الموقع (منه تنبني روابط التأكيد واستعادة كلمة المرور).
+4. بدون مفتاح، الإيميلات تنطبع بلوك الـ worker بدل ما تنرسل.
+
+## 7. قائمة الإطلاق (MVP)
+
+- [ ] `api` يشتغل بـ uvicorn (ASGI) حتى يشتغل التشات والتنبيهات اللحظية عبر `wss://` من خلال الـ Tunnel.
+- [ ] `worker` و `beat` شغالين: الإيميلات، فحص التأخير يومياً 08:00، ملخص التنبيهات 18:00، الاستلام التلقائي وإغلاق الضمان كل ساعة.
+- [ ] `RESEND_API_KEY` و `FRONTEND_URL` و `DEFAULT_FROM_EMAIL` مضبوطة، وجربت التسجيل واستعادة كلمة المرور بإيميل حقيقي.
+- [ ] Turnstile مفعّل (`TURNSTILE_SECRET_KEY` و `NEXT_PUBLIC_TURNSTILE_SITE_KEY`).
+- [ ] GitHub App منصّب حسب `docs/github-app.md`.
+- [ ] النسخ الاحتياطي مجرب (قسم 5).
+- [ ] حساب إدارة واحد على الأقل، ومراجع مفعّل.
