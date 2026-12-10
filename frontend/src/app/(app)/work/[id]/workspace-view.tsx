@@ -1,0 +1,353 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
+import { ApiError, work, type Activity, type WorkMilestone, type Workspace } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import { MILESTONE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS, formatDate, formatDateTime } from "@/lib/projects";
+
+const fetchAll = (id: string) =>
+  work.workspace(id).then(async (w) => [w, w.my_role === "client" ? [] : await work.activity(id)] as const);
+
+export function WorkspaceView({ id }: { id: string }) {
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [feed, setFeed] = useState<Activity[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = useCallback(([w, a]: readonly [Workspace, Activity[]]) => {
+    setWs(w);
+    setFeed(a);
+  }, []);
+  const reload = useCallback(() => fetchAll(id).then(apply), [id, apply]);
+
+  useEffect(() => {
+    fetchAll(id)
+      .then(apply)
+      .catch((err) => setError(err instanceof ApiError ? err.message : t.genericError));
+  }, [id, apply]);
+
+  if (!ws) return error ? <ErrorText>{error}</ErrorText> : <p className="text-muted">{t.loading}</p>;
+  const supervisor = ws.my_role === "reviewer" || ws.my_role === "admin";
+  const working = ws.status === "in_progress" || ws.status === "at_risk";
+  const allTasks = ws.milestones.flatMap((m) => m.tasks);
+  const done = allTasks.filter((x) => x.status === "done").length;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold">{ws.title}</h1>
+        <Badge>{PROJECT_STATUS[ws.status] ?? ws.status}</Badge>
+      </div>
+
+      <Card>
+        <div className="grid gap-4 text-sm md:grid-cols-3">
+          <div>
+            <p className="text-muted">الفريق</p>
+            <p className="mt-1">{ws.team.map((p) => p.full_name).join("، ") || "—"}</p>
+          </div>
+          <div>
+            <p className="text-muted">المشرف</p>
+            <p className="mt-1">{ws.reviewer_name ?? "—"}</p>
+          </div>
+          <div>
+            <p className="text-muted">التقدم</p>
+            <p className="mt-1">{done}/{allTasks.length} تاسكات منجزة</p>
+            <div className="mt-2 h-1.5 rounded bg-surface">
+              <div className="h-1.5 rounded bg-brand" style={{ width: `${allTasks.length ? (done / allTasks.length) * 100 : 0}%` }} />
+            </div>
+          </div>
+        </div>
+        {ws.my_role !== "client" && <RepoLine ws={ws} onChange={setWs} />}
+        {ws.delivered_at && <p className="mt-4 text-sm text-brand">انسلّم المشروع بتاريخ {formatDate(ws.delivered_at)}.</p>}
+      </Card>
+
+      {ws.milestones.length === 0 && (
+        <Card>
+          <p className="leading-7 text-muted">
+            {supervisor ? "قسّم المشروع لمراحل، وكل مرحلة لتاسكات صغيرة واضحة." : "المشرف راح يقسم المشروع لمراحل وتاسكات قريباً."}
+          </p>
+        </Card>
+      )}
+
+      {ws.milestones.map((m) => (
+        <MilestoneCard key={m.id} m={m} ws={ws} supervisor={supervisor && working} onChange={reload} />
+      ))}
+
+      {supervisor && working && <AddMilestone projectId={ws.id} isPaid={ws.category === "paid"} onDone={reload} />}
+      {supervisor && ws.can_deliver && <Deliver projectId={ws.id} onDone={setWs} />}
+
+      {ws.my_role !== "client" && (
+        <Card>
+          <h2 className="font-semibold">نشاط GitHub</h2>
+          {feed.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">
+              {ws.github_repo ? "ماكو نشاط بعد. الـ commits والـ PRs تظهر هنا تلقائياً." : "يظهر هنا بعد ربط الريبو."}
+            </p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2 text-sm">
+              {feed.map((a, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                  <span>
+                    <Badge tone="muted">{a.kind === "push" ? "commit" : a.kind === "review" ? "review" : `PR #${a.pr_number}`}</Badge>{" "}
+                    <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" dir="ltr" className="hover:text-brand">{a.title || a.sha}</a>
+                    {a.task_number && <span className="text-muted"> · تاسك #{a.task_number}</span>}
+                  </span>
+                  <span dir="ltr" className="text-xs text-muted">@{a.actor_github} · {formatDateTime(a.occurred_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function RepoLine({ ws, onChange }: { ws: Workspace; onChange: (w: Workspace) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  if (ws.github_repo) {
+    return (
+      <p className="mt-4 text-sm">
+        الريبو:{" "}
+        <a href={`https://github.com/${ws.github_repo}`} target="_blank" rel="noopener noreferrer" dir="ltr" className="text-brand underline">
+          github.com/{ws.github_repo}
+        </a>
+      </p>
+    );
+  }
+  if (ws.my_role !== "admin") {
+    return (
+      <p className="mt-4 text-sm text-muted">
+        {ws.github_enabled ? "الريبو قيد الإنشاء، والدعوة توصل على حساب GitHub المسجّل بملفك." : "الريبو ما مربوط بعد."}
+      </p>
+    );
+  }
+  return (
+    <form
+      className="mt-4 flex flex-wrap items-end gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        try {
+          onChange(await work.linkRepo(ws.id, String(new FormData(e.currentTarget).get("repo")).trim()));
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : t.genericError);
+        }
+      }}
+    >
+      <Field label="ربط ريبو يدوياً (owner/name)">
+        <Input name="repo" dir="ltr" required pattern="[\w.\-]+/[\w.\-]+" placeholder="kashad-org/project" />
+      </Field>
+      <Button type="submit" variant="ghost">ربط</Button>
+      <ErrorText>{error}</ErrorText>
+    </form>
+  );
+}
+
+function MilestoneCard({ m, ws, supervisor, onChange }: {
+  m: WorkMilestone;
+  ws: Workspace;
+  supervisor: boolean;
+  onChange: () => Promise<unknown>;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+
+  async function review(decision: "approved" | "changes_requested") {
+    setError(null);
+    try {
+      await work.reviewMilestone(m.id, { decision, comments: note });
+      setNote("");
+      await onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.genericError);
+    }
+  }
+
+  const closed = m.status === "approved" || m.status === "released";
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted">المرحلة {m.order}</span>
+          <h2 className="font-semibold">{m.title}</h2>
+          <Badge tone={closed ? "brand" : m.status === "in_review" ? "danger" : "muted"}>{MILESTONE_STATUS[m.status]}</Badge>
+        </div>
+        <span className="text-sm text-muted">التسليم: {formatDate(m.due_date)}</span>
+      </div>
+      {m.description && <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted">{m.description}</p>}
+
+      <ul className="mt-4 flex flex-col gap-2">
+        {m.tasks.map((task) => (
+          <li key={task.id}>
+            <Link href={`/tasks/${task.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-4 py-3 hover:border-brand">
+              <span>
+                <span className="text-muted">#{task.number}</span> {task.title}
+                {task.assignees.length > 0 && <span className="text-xs text-muted"> · {task.assignees.map((a) => a.full_name).join("، ")}</span>}
+              </span>
+              <span className="flex items-center gap-2 text-xs">
+                {task.priority === "high" && <Badge tone="danger">{PRIORITY.high}</Badge>}
+                <Badge tone={task.status === "done" ? "brand" : task.status === "in_review" ? "danger" : "muted"}>{TASK_STATUS[task.status]}</Badge>
+              </span>
+            </Link>
+          </li>
+        ))}
+        {m.tasks.length === 0 && <li className="text-sm text-muted">ماكو تاسكات بعد.</li>}
+      </ul>
+
+      {supervisor && !closed && (
+        <div className="mt-4">
+          {adding ? (
+            <AddTask projectId={ws.id} milestoneId={m.id} onDone={async () => { setAdding(false); await onChange(); }} onCancel={() => setAdding(false)} />
+          ) : (
+            <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>إضافة تاسك</Button>
+          )}
+        </div>
+      )}
+
+      {supervisor && m.status === "in_review" && (
+        <div className="mt-5 flex flex-col gap-3 border-t border-line pt-4">
+          <p className="text-sm">كل تاسكات المرحلة منجزة. راجع المرحلة ككل (تشتغل مع بعض؟) واعتمدها.</p>
+          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظات (إلزامية عند طلب التعديل)" />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => review("approved")}>اعتماد المرحلة</Button>
+            <Button variant="ghost" onClick={() => review("changes_requested")}>تحتاج تعديل</Button>
+          </div>
+          <p className="text-xs text-muted">عند طلب التعديل، أضف تاسك للشي المطلوب حتى يشتغل عليه المبرمج.</p>
+        </div>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
+
+function AddTask({ projectId, milestoneId, onDone, onCancel }: {
+  projectId: string;
+  milestoneId: string;
+  onDone: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="grid gap-3 rounded-lg border border-line p-4 md:grid-cols-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        setError(null);
+        try {
+          await work.addTask(projectId, {
+            milestone_id: milestoneId,
+            title: String(f.get("title")),
+            description: String(f.get("description")),
+            priority: String(f.get("priority")),
+            weight: Number(f.get("weight")),
+            due_date: String(f.get("due_date")) || null,
+          });
+          await onDone();
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : t.genericError);
+        }
+      }}
+    >
+      <div className="md:col-span-3"><Field label="عنوان التاسك"><Input name="title" required minLength={3} maxLength={150} /></Field></div>
+      <div className="md:col-span-3">
+        <Field label="الوصف" hint="شنو المطلوب بالضبط، ومتى يعتبر منجز.">
+          <Textarea name="description" rows={4} maxLength={10000} />
+        </Field>
+      </div>
+      <Field label="الأولوية">
+        <select name="priority" defaultValue="medium" className="rounded-lg border border-line bg-bg px-3 py-2">
+          {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </Field>
+      <Field label="الحجم">
+        <select name="weight" defaultValue="1" className="rounded-lg border border-line bg-bg px-3 py-2">
+          <option value="1">صغير</option><option value="2">متوسط</option><option value="3">كبير</option>
+        </select>
+      </Field>
+      <Field label="الموعد (اختياري)"><Input name="due_date" type="date" dir="ltr" /></Field>
+      <div className="flex items-center gap-3 md:col-span-3">
+        <Button type="submit">إضافة</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t.cancel}</Button>
+        <ErrorText>{error}</ErrorText>
+      </div>
+    </form>
+  );
+}
+
+function AddMilestone({ projectId, isPaid, onDone }: { projectId: string; isPaid: boolean; onDone: () => Promise<unknown> }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card>
+      <h2 className="font-semibold">مرحلة جديدة</h2>
+      <form
+        className="mt-4 grid gap-3 md:grid-cols-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          setError(null);
+          try {
+            const amount = Number(f.get("amount"));
+            await work.addMilestone(projectId, {
+              title: String(f.get("title")),
+              description: String(f.get("description")),
+              due_date: String(f.get("due_date")),
+              amount: isPaid && amount > 0 ? amount : null,
+            });
+            form.reset();
+            await onDone();
+          } catch (err) {
+            setError(err instanceof ApiError ? err.message : t.genericError);
+          }
+        }}
+      >
+        <Field label="العنوان"><Input name="title" required minLength={3} maxLength={150} /></Field>
+        <Field label="موعد التسليم"><Input name="due_date" type="date" required dir="ltr" /></Field>
+        <div className="md:col-span-2"><Field label="الوصف (اختياري)"><Textarea name="description" rows={2} /></Field></div>
+        {isPaid && <Field label="مبلغ المرحلة (بأصغر وحدة)" hint="مجموع المراحل ما يتجاوز سعر المشروع."><Input name="amount" type="number" min={1} dir="ltr" /></Field>}
+        <div className="flex items-center gap-3 md:col-span-2">
+          <Button type="submit">إضافة المرحلة</Button>
+          <ErrorText>{error}</ErrorText>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function Deliver({ projectId, onDone }: { projectId: string; onDone: (w: Workspace) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card>
+      <h2 className="font-semibold">التسليم النهائي</h2>
+      <p className="mt-2 text-sm leading-7 text-muted">كل المراحل معتمدة. بعد التسليم ينسحب وصول المبرمجين للريبو، والمشروع يروح للعميل.</p>
+      <form
+        className="mt-4 flex flex-col gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          setError(null);
+          try {
+            onDone(await work.deliver(projectId, { comments: String(f.get("comments")), rating: Number(f.get("rating")) }));
+          } catch (err) {
+            setError(err instanceof ApiError ? err.message : t.genericError);
+          }
+        }}
+      >
+        <Field label="ملخص المراجعة النهائية"><Textarea name="comments" rows={3} required minLength={10} /></Field>
+        <Field label="تقييمك العام للشغل">
+          <select name="rating" defaultValue="5" className="w-32 rounded-lg border border-line bg-bg px-3 py-2">
+            {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} / 5</option>)}
+          </select>
+        </Field>
+        <div className="flex items-center gap-3">
+          <Button type="submit">تسليم المشروع</Button>
+          <ErrorText>{error}</ErrorText>
+        </div>
+      </form>
+    </Card>
+  );
+}

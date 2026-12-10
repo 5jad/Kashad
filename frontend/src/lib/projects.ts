@@ -12,6 +12,9 @@ export const PROJECT_STATUS: Record<string, string> = {
   open: "مفتوح للتقديم",
   selecting: "جاري الاختيار",
   in_progress: "قيد التنفيذ",
+  at_risk: "متأخر",
+  final_review: "المراجعة النهائية",
+  delivered: "مُسلّم",
   cancelled: "ملغي",
 };
 export const APPLICATION_STATUS: Record<string, string> = {
@@ -68,3 +71,22 @@ export function splitPrice(total: number, currency: "IQD" | "USD"): Price {
   const platform = Math.floor((total * 20) / 100);
   return { currency, total, reviewer, platform, programmers: total - reviewer - platform, quality_pool: 0 };
 }
+
+export const TASK_STATUS: Record<string, string> = {
+  todo: "للعمل",
+  in_progress: "قيد العمل",
+  in_review: "بانتظار المراجعة",
+  done: "منجزة ✓",
+};
+export const MILESTONE_STATUS: Record<string, string> = {
+  pending: "لم تبدأ",
+  in_progress: "قيد العمل",
+  in_review: "بانتظار اعتماد المرحلة",
+  approved: "معتمدة ✓",
+  released: "انصرف مبلغها",
+};
+export const PRIORITY: Record<string, string> = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
+
+export const formatDate = (iso: string) => new Date(iso).toLocaleDateString("ar-IQ", { dateStyle: "medium" });
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("ar-IQ", { dateStyle: "medium", timeStyle: "short" });

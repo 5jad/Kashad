@@ -12,6 +12,9 @@ from apps.catalog.api import router as catalog_router
 from apps.core.api import router as core_router
 from apps.core.errors import ApiError
 from apps.core.state_machine import InvalidTransition
+from apps.execution.api import review_router as execution_review_router
+from apps.execution.api import router as execution_router
+from apps.execution.api import webhook_router as github_webhook_router
 from apps.organizations.api import admin_router as organizations_admin_router
 from apps.organizations.api import router as organizations_router
 from apps.profiles.api import router as profiles_router
@@ -85,6 +88,9 @@ api.add_router("/", assessments_router)
 api.add_router("/review", assessments_review_router)
 api.add_router("/", projects_router)
 api.add_router("/review", projects_review_router)
+api.add_router("/", execution_router)
+api.add_router("/review", execution_review_router)
+api.add_router("/", github_webhook_router)
 api.add_router("/admin", accounts_admin_router)
 api.add_router("/admin", organizations_admin_router)
 api.add_router("/admin", projects_admin_router)

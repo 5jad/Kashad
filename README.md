@@ -84,6 +84,14 @@ cd frontend && npm run lint && npm run typecheck && npm run build
 | POST | `/review/applications/{id}/select` · `…/reject` | المراجع المعيّن أو الإدارة |
 | GET · PUT · POST | `/admin/projects?status=` · `/admin/projects/{id}/seats` · `/admin/projects/{id}/decision` | إدارة |
 | GET | `/admin/reviewers` | إدارة |
+| GET | `/projects/{id}/workspace` · `/projects/{id}/activity` | فريق المشروع والمشرف والعميل (العميل ما يشوف النشاط) |
+| POST | `/projects/{id}/milestones` · `/projects/{id}/tasks` | المشرف المعيّن أو الإدارة |
+| GET · PATCH | `/tasks/{id}` | الفريق (المبرمج يعدّل الفرع فقط) |
+| POST | `/tasks/{id}/start` · `/tasks/{id}/submit` · `/tasks/{id}/comments` | المبرمج المكلّف (التعليقات للفريق والمشرف) |
+| GET | `/review/queue` | المشرف: التاسكات والمراحل بانتظار المراجعة |
+| POST | `/review/tasks/{id}` · `/review/milestones/{id}` · `/review/projects/{id}/deliver` | المشرف المعيّن أو الإدارة |
+| PUT | `/review/projects/{id}/repo` | إدارة: ربط ريبو يدوياً |
+| POST | `/github/webhook` | GitHub فقط (توقيع HMAC إلزامي) |
 
 **التقييم:** النجاح من 60/100 (`ASSESSMENT_PASS_MARK`)، والإعادة بعد 14 يوم من الرسوب أو انتهاء الوقت (`ASSESSMENT_RETRY_DAYS`). اجتياز تقييم التسجيل يحوّل الحساب إلى نشط، واجتياز Git يفتح المشاريع الجماعية.
 
@@ -95,3 +103,5 @@ cd frontend && npm run lint && npm run typecheck && npm run build
 
 **المشاريع:** العميل يكتب مسودة ← يرسلها للمراجعة ← الإدارة تحدد المقاعد وأوزانها وتعيّن مراجع وتوافق (أو تطلب تعديل أو ترفض) ← المشروع ينشر ← المبرمجين يقدمون ← المراجع يشوفهم مرتبين ويختار واحد لكل مقعد ← لما تكتمل المقاعد يصير المشروع قيد التنفيذ.
 السعر يتقسم 70% للمبرمجين (حسب وزن كل مقعد) و10% للمراجع و20% للمنصة، بقسمة صحيحة وبواقي التقريب ما تروح للمنصة. المشروع المدفوع يوقف عند "بانتظار الإيداع" لحد ما تنفتح مرحلة المال. الحد الأدنى للسعر (لكل عملة وصعوبة) يتحدد من لوحة Django Admin بـ `PricingConfig`.
+
+**التنفيذ:** لما يكتمل الفريق، المشرف يقسم المشروع لمراحل وتاسكات. المبرمج يبدأ التاسك، يشتغل على فرع `task/<رقم>-...`، يفتح PR ويسلّمه. المشرف يعتمد (مع تقييم 1–5) أو يطلب تعديل. لما تخلص تاسكات المرحلة، المشرف يعتمد المرحلة، وبعد كل المراحل يسلّم المشروع. ربط GitHub موضح بـ [docs/github-app.md](docs/github-app.md).

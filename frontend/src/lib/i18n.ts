@@ -33,6 +33,7 @@ export const t = {
     clientProjects: "مشاريعي",
     reviewProjects: "مشاريع أشرف عليها",
     adminProjects: "طابور المشاريع",
+    reviewQueue: "طابور المراجعة",
   },
   levels: { beginner: "مبتدئ", experienced: "متمرس", trusted: "موثوق" } as Record<string, string>,
   programmerStatus: {

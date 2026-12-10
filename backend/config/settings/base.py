@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.assessments",
     "apps.projects",
+    "apps.execution",
 ]
 
 MIDDLEWARE = [
@@ -170,3 +171,14 @@ LOGGING = {
 # --- Assessments ------------------------------------------------------------
 ASSESSMENT_PASS_MARK = env.int("ASSESSMENT_PASS_MARK", default=60)  # score out of 100
 ASSESSMENT_RETRY_DAYS = env.int("ASSESSMENT_RETRY_DAYS", default=14)  # after a fail or an expired attempt
+
+# --- GitHub App --------------------------------------------------------------
+# Everything GitHub-related stays off until these are set on the server.
+# The private key is given either inline (PEM, "\n" allowed) or as a file path; never commit it.
+GITHUB_APP_ID = env("GITHUB_APP_ID", default="")
+GITHUB_APP_INSTALLATION_ID = env("GITHUB_APP_INSTALLATION_ID", default="")
+GITHUB_APP_PRIVATE_KEY = env("GITHUB_APP_PRIVATE_KEY", default="").replace("\\n", "\n")
+GITHUB_APP_PRIVATE_KEY_PATH = env("GITHUB_APP_PRIVATE_KEY_PATH", default="")
+GITHUB_ORG = env("GITHUB_ORG", default="")
+GITHUB_TEMPLATE_REPO = env("GITHUB_TEMPLATE_REPO", default="")  # "owner/name", optional
+GITHUB_WEBHOOK_SECRET = env("GITHUB_WEBHOOK_SECRET", default="")

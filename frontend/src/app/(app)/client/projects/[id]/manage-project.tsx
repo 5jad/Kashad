@@ -19,7 +19,8 @@ const NEXT_STEP: Record<string, string> = {
   awaiting_deposit: "انقبل المشروع. الدفع والإيداع ينفتح بمرحلة المال، وبعدها ينشر.",
   open: "المشروع منشور والمبرمجين يقدمون عليه. المراجع يختار الأنسب لكل مقعد.",
   selecting: "المراجع يختار المبرمجين للمقاعد.",
-  in_progress: "الفريق اكتمل والمشروع قيد التنفيذ.",
+  in_progress: "الفريق اكتمل والمشروع قيد التنفيذ. تكدر تتابع المراحل والتاسكات من «متابعة التنفيذ».",
+  delivered: "انسلّم المشروع بعد المراجعة النهائية.",
 };
 
 export function ManageProject({ id }: { id: string }) {
@@ -52,6 +53,9 @@ export function ManageProject({ id }: { id: string }) {
         <Badge tone={p.status === "changes_requested" || p.status === "rejected" ? "danger" : "brand"}>
           {PROJECT_STATUS[p.status] ?? p.status}
         </Badge>
+        {["in_progress", "at_risk", "final_review", "delivered"].includes(p.status) && (
+          <Link href={`/work/${p.id}`} className="text-sm text-brand underline">متابعة التنفيذ</Link>
+        )}
         {["open", "selecting", "in_progress"].includes(p.status) && (
           <Link href={`/projects/${p.id}`} className="text-sm text-brand underline">صفحة المشروع العامة</Link>
         )}

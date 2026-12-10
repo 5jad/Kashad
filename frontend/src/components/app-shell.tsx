@@ -25,6 +25,7 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/client/projects", label: t.nav.clientProjects, roles: ["client"] },
   { href: "/org", label: t.nav.organizations, roles: ["client"] },
   { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },
+  { href: "/review/queue", label: t.nav.reviewQueue, roles: ["reviewer", "admin"] },
   { href: "/review/projects", label: t.nav.reviewProjects, roles: ["reviewer", "admin"] },
   { href: "/admin/projects", label: t.nav.adminProjects, roles: ["admin"] },
 ];

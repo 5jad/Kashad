@@ -350,3 +350,101 @@ export const projects = {
     api<ProjectDetail>(`/admin/projects/${id}/decision`, { method: "POST", body }),
   reviewers: () => api<Reviewer[]>("/admin/reviewers"),
 };
+
+// ---------- execution (sprint 3) ----------
+
+export type Person = { id: string; full_name: string; github_username: string };
+export type WorkTask = {
+  id: string;
+  number: number;
+  milestone_id: string;
+  title: string;
+  description: string;
+  status: "todo" | "in_progress" | "in_review" | "done";
+  priority: "high" | "medium" | "low";
+  weight: number;
+  due_date: string | null;
+  github_branch: string;
+  pr_url: string;
+  review_round: number;
+  assignees: Person[];
+  suggested_branch: string;
+};
+export type WorkMilestone = {
+  id: string;
+  order: number;
+  title: string;
+  description: string;
+  due_date: string;
+  amount: number | null;
+  status: "pending" | "in_progress" | "in_review" | "approved" | "released";
+  tasks: WorkTask[];
+};
+export type Workspace = {
+  id: string;
+  title: string;
+  status: string;
+  category: string;
+  my_role: "programmer" | "reviewer" | "admin" | "client";
+  github_repo: string;
+  github_enabled: boolean;
+  reviewer_name: string | null;
+  team: Person[];
+  milestones: WorkMilestone[];
+  can_deliver: boolean;
+  delivered_at: string | null;
+};
+export type TaskDetail = WorkTask & {
+  project_id: string;
+  project_title: string;
+  my_role: Workspace["my_role"];
+  is_mine: boolean;
+  comments: { id: string; author_name: string; body: string; created_at: string }[];
+  reviews: { decision: string; round: number; comments: string; rating: number | null; reviewer_name: string; created_at: string }[];
+};
+export type Activity = {
+  kind: string;
+  action: string;
+  actor_github: string;
+  title: string;
+  url: string;
+  sha: string;
+  pr_number: number | null;
+  branch: string;
+  task_number: number | null;
+  occurred_at: string;
+};
+export type QueueItem = {
+  kind: "task" | "milestone";
+  id: string;
+  project_id: string;
+  project_title: string;
+  title: string;
+  number: number | null;
+  round: number;
+  pr_url: string;
+  waiting_since: string;
+};
+type ReviewBody = { decision: "approved" | "changes_requested"; comments: string; rating?: number | null };
+
+export const work = {
+  workspace: (id: string) => api<Workspace>(`/projects/${id}/workspace`),
+  activity: (id: string) => api<Activity[]>(`/projects/${id}/activity`),
+  addMilestone: (id: string, body: { title: string; description: string; due_date: string; amount?: number | null }) =>
+    api<WorkMilestone>(`/projects/${id}/milestones`, { method: "POST", body }),
+  addTask: (id: string, body: { milestone_id: string; title: string; description: string; priority: string; weight: number; due_date: string | null }) =>
+    api<WorkTask>(`/projects/${id}/tasks`, { method: "POST", body }),
+  task: (id: string) => api<TaskDetail>(`/tasks/${id}`),
+  updateTask: (id: string, body: Partial<Pick<WorkTask, "github_branch" | "title" | "description" | "priority" | "weight" | "due_date">>) =>
+    api<TaskDetail>(`/tasks/${id}`, { method: "PATCH", body }),
+  start: (id: string) => api<TaskDetail>(`/tasks/${id}/start`, { method: "POST" }),
+  submit: (id: string, body: { pr_url: string; note: string }) => api<TaskDetail>(`/tasks/${id}/submit`, { method: "POST", body }),
+  comment: (id: string, body: string) => api<TaskDetail["comments"][number]>(`/tasks/${id}/comments`, { method: "POST", body: { body } }),
+  queue: () => api<QueueItem[]>("/review/queue"),
+  reviewTask: (id: string, body: ReviewBody) => api<TaskDetail>(`/review/tasks/${id}`, { method: "POST", body }),
+  reviewMilestone: (id: string, body: ReviewBody) => api<Workspace>(`/review/milestones/${id}`, { method: "POST", body }),
+  deliver: (id: string, body: { comments: string; rating: number }) =>
+    api<Workspace>(`/review/projects/${id}/deliver`, { method: "POST", body }),
+  linkRepo: (id: string, github_repo: string) =>
+    api<Workspace>(`/review/projects/${id}/repo`, { method: "PUT", body: { github_repo } }),
+};

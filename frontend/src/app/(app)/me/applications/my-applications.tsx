@@ -45,7 +45,7 @@ export function MyApplications() {
           <ul className="mt-4 flex flex-col gap-2">
             {assignments.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-4 py-3">
-                <Link href={`/projects/${a.project_id}`} className="font-semibold hover:text-brand">{a.project_title}</Link>
+                <Link href={`/work/${a.project_id}`} className="font-semibold hover:text-brand">{a.project_title}</Link>
                 <span className="flex items-center gap-2 text-sm">
                   <span className="text-muted">{a.seat_title}{a.role === "lead" ? " · قائد" : ""}</span>
                   <Badge>{PROJECT_STATUS[a.project_status] ?? a.project_status}</Badge>

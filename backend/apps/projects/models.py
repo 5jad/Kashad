@@ -98,11 +98,13 @@ class Project(StateMachineMixin, BaseModel):
     currency = models.CharField(max_length=3, choices=Currency, blank=True)
     confidential = models.BooleanField(default=False)
     disclaimer_text = models.TextField(blank=True)
+    github_repo = models.CharField(max_length=140, blank=True)  # "owner/name"
     status = models.CharField(
         max_length=20, choices=ProjectStatus, default=ProjectStatus.DRAFT, db_index=True
     )
     submitted_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
 
     TRANSITIONS = {
         "draft": {"pending_review"},
