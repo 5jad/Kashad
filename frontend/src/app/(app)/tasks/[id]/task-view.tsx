@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AIPreReviewCard, AssistantPanel } from "@/components/ai-panels";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
 import { ApiError, work, type TaskDetail } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -58,7 +59,11 @@ export function TaskView({ id }: { id: string }) {
 
       {mine && task.status === "in_progress" && <SubmitForm task={task} onDone={setTask} />}
 
+      {(mine || supervisor) && <AIPreReviewCard taskId={task.id} taskStatus={task.status} />}
+
       {supervisor && task.status === "in_review" && <ReviewForm task={task} onDone={setTask} />}
+
+      {mine && task.status !== "done" && <AssistantPanel taskId={task.id} />}
 
       {task.reviews.length > 0 && (
         <Card>

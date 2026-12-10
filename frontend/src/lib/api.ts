@@ -692,6 +692,7 @@ export type Metrics = {
   };
   reviews: { approvals: number; audited: number; pending_audits: number; sample_rate: number | null; agree_rate: number | null };
   disputes: { open: number; resolved: number; by_against: Record<string, number> };
+  ai?: { requests_30d: number; failed_30d: number; cost_usd_30d: number; by_kind: Record<string, { requests: number; cost_usd: number }> };
   hire_conversion: number | null;
 };
 
@@ -738,4 +739,59 @@ export const disputes = {
   message: (id: string, body: string) => api<DisputeDetail>(`/disputes/${id}/messages`, { method: "POST", body: { body } }),
   decide: (id: string, body: { outcome: DisputeOutcome; against: DisputeAgainst; decision: string }) =>
     api<DisputeDetail>(`/disputes/${id}/decide`, { method: "POST", body }),
+};
+
+// ---------- Sprint 8: AI (advisory only) ----------
+
+export type AIFinding = { severity: "critical" | "major" | "minor" | "info"; file: string; line: number; title: string; detail: string; suggestion: string };
+export type AIPreReview = {
+  id: string;
+  round: number;
+  pr_url: string;
+  status: "pending" | "done" | "failed" | "skipped";
+  summary: string;
+  verdict: "" | "ready" | "needs_changes";
+  findings: AIFinding[];
+  severity_max: string;
+  skipped_files: string[];
+  error: string;
+  created_at: string;
+};
+export type DraftTask = { title: string; description: string; priority: "high" | "medium" | "low"; weight: 1 | 2 | 3; seat: string };
+export type AssistantState = {
+  enabled: boolean;
+  limit: number;
+  used: number;
+  left: number;
+  messages: { role: "user" | "assistant"; body: string; created_at: string }[];
+};
+
+export const aiApi = {
+  status: () => api<{ enabled: boolean }>("/ai/status"),
+  reviews: (taskId: string) => api<AIPreReview[]>(`/tasks/${taskId}/ai-reviews`),
+  retry: (taskId: string) => api<AIPreReview>(`/tasks/${taskId}/ai-reviews/retry`, { method: "POST" }),
+  draft: (projectId: string, body: { milestone_id: string; notes: string }) =>
+    api<{ tasks: DraftTask[]; notes: string }>(`/projects/${projectId}/tasks/ai-draft`, { method: "POST", body }),
+  assistant: (taskId: string) => api<AssistantState>(`/tasks/${taskId}/assistant`),
+  /** Streams the answer: onText gets each chunk as it arrives. */
+  async ask(taskId: string, message: string, onText: (chunk: string) => void): Promise<void> {
+    const res = await fetch(`${API_URL}/api/v1/tasks/${taskId}/assistant`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": await getCsrfToken() },
+      body: JSON.stringify({ message }),
+    });
+    if (!res.ok || !res.body) {
+      const err = ((await res.json().catch(() => null)) ?? {}) as Partial<ApiErrorBody>;
+      if (err.code === "csrf_failed") csrfToken = null;
+      throw new ApiError(res.status, err.code ?? "http_error", err.message ?? res.statusText, err.details ?? {});
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      onText(decoder.decode(value, { stream: true }));
+    }
+  },
 };

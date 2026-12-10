@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "KASHAD backend: Django + Django Ninja API"
 requires-python = ">=3.13"
 dependencies = [
+    "anthropic>=2.19.0",
     "celery>=5.4",
     "channels>=4.2",
     "channels-redis>=4.2",

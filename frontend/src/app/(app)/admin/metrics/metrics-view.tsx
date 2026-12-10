@@ -7,6 +7,7 @@ import { ApiError, quality, type Metrics, type ReviewerQuality } from "@/lib/api
 import { t } from "@/lib/i18n";
 import { DISPUTE_AGAINST, PROJECT_STATUS, formatDateTime, percent } from "@/lib/projects";
 
+const AI_KIND: Record<string, string> = { pre_review: "مراجعة مسبقة", task_draft: "مسودة تاسكات", assistant: "المساعد التعليمي" };
 const load = () => Promise.all([quality.metrics(), quality.reviewers()]);
 
 export function MetricsView() {
@@ -94,6 +95,23 @@ export function MetricsView() {
           <p className="mt-4 text-xs text-muted">التحول لتوظيف ودخل المبرمجين ينحسبون بعد مرحلتي التوظيف والمال.</p>
         </Card>
       </div>
+
+      {m.ai && (
+        <Card>
+          <h2 className="font-semibold">الذكاء الاصطناعي · آخر 30 يوم</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <StatTile label="الكلفة" value={`$${m.ai.cost_usd_30d.toFixed(2)}`} />
+            <StatTile label="الطلبات" value={m.ai.requests_30d} />
+            <StatTile label="ما اكتملت" value={m.ai.failed_30d} hint="رفض، انقطاع أو خطأ" />
+          </div>
+          <div className="mt-5">
+            <BarList
+              label="الطلبات حسب الاستخدام"
+              rows={Object.entries(m.ai.by_kind).map(([k, v]) => ({ name: AI_KIND[k] ?? k, value: v.requests }))}
+            />
+          </div>
+        </Card>
+      )}
 
       <Card>
         <h2 className="font-semibold">جودة المراجعين</h2>

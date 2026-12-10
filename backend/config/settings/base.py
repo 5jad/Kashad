@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.quality",
     "apps.disputes",
+    "apps.ai",
 ]
 
 MIDDLEWARE = [
@@ -192,6 +193,13 @@ ASSESSMENT_RETRY_DAYS = env.int("ASSESSMENT_RETRY_DAYS", default=14)  # after a 
 # --- GitHub App --------------------------------------------------------------
 # Everything GitHub-related stays off until these are set on the server.
 # The private key is given either inline (PEM, "\n" allowed) or as a file path; never commit it.
+# Claude (design §9.2). Without a key every AI feature is off and the rest of the platform works.
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
+AI_REVIEW_MODEL = env("AI_REVIEW_MODEL", default="claude-sonnet-5-5")
+AI_ASSISTANT_MODEL = env("AI_ASSISTANT_MODEL", default="claude-haiku-5-5")
+AI_ASSISTANT_DAILY_LIMIT = env.int("AI_ASSISTANT_DAILY_LIMIT", default=30)
+AI_FAKE = env.bool("AI_FAKE", default=False)  # local development only, needs DEBUG
+
 GITHUB_APP_ID = env("GITHUB_APP_ID", default="")
 GITHUB_APP_INSTALLATION_ID = env("GITHUB_APP_INSTALLATION_ID", default="")
 GITHUB_APP_PRIVATE_KEY = env("GITHUB_APP_PRIVATE_KEY", default="").replace("\\n", "\n")

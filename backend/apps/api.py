@@ -6,6 +6,7 @@ from ninja.errors import AuthenticationError, HttpError, ValidationError
 
 from apps.accounts.api import admin_router as accounts_admin_router
 from apps.accounts.api import router as accounts_router
+from apps.ai.api import router as ai_router
 from apps.assessments.api import review_router as assessments_review_router
 from apps.assessments.api import router as assessments_router
 from apps.catalog.api import router as catalog_router
@@ -101,6 +102,7 @@ api.add_router("/", progress_router)
 api.add_router("/", certificates_router)
 api.add_router("/", notifications_router)
 api.add_router("/", disputes_router)
+api.add_router("/", ai_router)
 api.add_router("/", quality_reviewer_router)
 api.add_router("/admin", quality_admin_router)
 api.add_router("/admin", accounts_admin_router)

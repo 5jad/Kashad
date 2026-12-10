@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.db.models import Avg, Count, Min, Q
+from django.db.models import Avg, Count, Min, Q, Sum
 from django.utils import timezone
 
 from apps.disputes.models import Dispute
@@ -115,8 +115,26 @@ def compute() -> dict:
                 disputes.filter(status="resolved").values_list("against").annotate(n=Count("id")).order_by()
             ),
         },
+        "ai": _ai_usage(),
         # Hire conversion and programmer income arrive with the hiring and money phases.
         "hire_conversion": None,
+    }
+
+
+def _ai_usage() -> dict:
+    from apps.ai.models import AIUsage
+
+    since = timezone.now() - timedelta(days=30)
+    rows = AIUsage.objects.filter(created_at__gte=since)
+    by_kind = {
+        r["kind"]: {"requests": r["n"], "cost_usd": float(r["c"] or 0)}
+        for r in rows.values("kind").annotate(n=Count("id"), c=Sum("cost_usd")).order_by()
+    }
+    return {
+        "requests_30d": rows.count(),
+        "failed_30d": rows.filter(ok=False).count(),
+        "cost_usd_30d": round(float(rows.aggregate(c=Sum("cost_usd"))["c"] or 0), 4),
+        "by_kind": by_kind,
     }
 
 

@@ -156,3 +156,17 @@ def transfer(full_name: str, new_owner: str) -> str:
 
 def archive(full_name: str) -> None:
     _call("PATCH", f"/repos/{full_name}", json={"archived": True})
+
+
+MAX_DIFF_BYTES = 400_000
+
+
+def pr_diff(full_name: str, number: int) -> str:
+    """The unified diff of one pull request in a KASHAD repo (for the AI pre-review)."""
+    headers = {**_headers(installation_token()), "Accept": "application/vnd.github.diff"}
+    resp = httpx.get(f"{API}/repos/{full_name}/pulls/{number}", headers=headers, timeout=TIMEOUT)
+    if resp.status_code != 200:
+        raise GitHubError(f"GET diff {full_name}#{number}: HTTP {resp.status_code}")
+    if len(resp.content) > MAX_DIFF_BYTES:
+        raise GitHubError("diff_too_large")
+    return resp.text

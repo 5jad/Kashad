@@ -15,3 +15,5 @@ DATABASES = {
 }
 MIDDLEWARE = [m for m in MIDDLEWARE if "whitenoise" not in m]  # noqa: F405
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+ANTHROPIC_API_KEY = ""  # tests never call Claude; they patch the client
+AI_FAKE = False

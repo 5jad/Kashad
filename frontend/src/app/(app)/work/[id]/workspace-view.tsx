@@ -8,7 +8,7 @@ import { DisputeBox } from "@/components/open-dispute";
 import { ProjectChat } from "@/components/project-chat";
 import { TeamPanel } from "@/components/team-panel";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
-import { ApiError, work, type Activity, type WorkMilestone, type WorkTask, type Workspace } from "@/lib/api";
+import { ApiError, aiApi, work, type Activity, type DraftTask, type WorkMilestone, type WorkTask, type Workspace } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { MILESTONE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS, formatDate, formatDateTime } from "@/lib/projects";
 
@@ -21,12 +21,17 @@ export function WorkspaceView({ id }: { id: string }) {
   const [feed, setFeed] = useState<Activity[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"milestones" | "board">("milestones");
+  const [aiOn, setAiOn] = useState(false);
 
   const apply = useCallback(([w, a]: readonly [Workspace, Activity[]]) => {
     setWs(w);
     setFeed(a);
   }, []);
   const reload = useCallback(() => fetchAll(id).then(apply), [id, apply]);
+
+  useEffect(() => {
+    aiApi.status().then((r) => setAiOn(r.enabled)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     fetchAll(id)
@@ -110,6 +115,7 @@ export function WorkspaceView({ id }: { id: string }) {
             ws={ws}
             supervisor={supervisor && working}
             canAdd={ws.can_plan && working}
+            aiOn={aiOn}
             onChange={reload}
           />
         ))
@@ -190,14 +196,16 @@ function RepoLine({ ws, onChange }: { ws: Workspace; onChange: (w: Workspace) =>
   );
 }
 
-function MilestoneCard({ m, ws, supervisor, canAdd, onChange }: {
+function MilestoneCard({ m, ws, supervisor, canAdd, aiOn, onChange }: {
   m: WorkMilestone;
   ws: Workspace;
   supervisor: boolean;
   canAdd: boolean;
+  aiOn: boolean;
   onChange: () => Promise<unknown>;
 }) {
   const [adding, setAdding] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
@@ -247,8 +255,13 @@ function MilestoneCard({ m, ws, supervisor, canAdd, onChange }: {
         <div className="mt-4">
           {adding ? (
             <AddTask ws={ws} milestoneId={m.id} onDone={async () => { setAdding(false); await onChange(); }} onCancel={() => setAdding(false)} />
+          ) : drafting ? (
+            <AIDraft ws={ws} milestoneId={m.id} onDone={async () => { setDrafting(false); await onChange(); }} onCancel={() => setDrafting(false)} />
           ) : (
-            <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>إضافة تاسك</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>إضافة تاسك</Button>
+              {aiOn && <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setDrafting(true)}>مسودة تاسكات بالذكاء الاصطناعي</Button>}
+            </div>
           )}
         </div>
       )}
@@ -547,5 +560,112 @@ function TaskBoard({ ws, tasks, working, onChange }: {
         })}
       </div>
     </section>
+  );
+}
+
+function AIDraft({ ws, milestoneId, onDone, onCancel }: {
+  ws: Workspace;
+  milestoneId: string;
+  onDone: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<{ tasks: DraftTask[]; notes: string } | null>(null);
+  const [picked, setPicked] = useState<boolean[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const supervisor = ws.my_role === "reviewer" || ws.my_role === "admin";
+
+  async function generate(notes: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const d = await aiApi.draft(ws.id, { milestone_id: milestoneId, notes });
+      setDraft(d);
+      setPicked(d.tasks.map(() => true));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.genericError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPicked() {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const [i, task] of draft.tasks.entries()) {
+        if (!picked[i]) continue;
+        await work.addTask(ws.id, {
+          milestone_id: milestoneId,
+          title: task.title,
+          description: task.seat ? `${task.description}\n\n(المقعد المقترح: ${task.seat})` : task.description,
+          priority: task.priority,
+          ...(supervisor ? { weight: task.weight } : {}),
+          due_date: null,
+        });
+      }
+      await onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.genericError);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-line p-4">
+      {!draft ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void generate(String(new FormData(e.currentTarget).get("notes") ?? ""));
+          }}
+        >
+          <Field label="ملاحظات للمسودة (اختياري)" hint="شنو تركز عليه المرحلة، أو شي لازم ينتبهون إله. المسودة ما تنحفظ إلا تختار منها.">
+            <Textarea name="notes" rows={2} maxLength={3000} />
+          </Field>
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={busy}>{busy ? "نجهز المسودة… (ممكن تاخذ دقيقة)" : "جهّز المسودة"}</Button>
+            <Button type="button" variant="ghost" onClick={onCancel}>{t.cancel}</Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="text-sm text-muted">اختار التاسكات اللي تريدها. تنضاف بدون مكلّف، وتكدر تعدلها بعدين.{!supervisor && " الحجم يحدده المشرف."}</p>
+          <ul className="flex flex-col gap-2">
+            {draft.tasks.map((task, i) => (
+              <li key={i} className="rounded-lg border border-line p-3 text-sm">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1.5"
+                    checked={picked[i] ?? false}
+                    onChange={(e) => setPicked((p) => p.map((v, j) => (j === i ? e.target.checked : v)))}
+                  />
+                  <span className="flex-1">
+                    <span className="font-medium">{task.title}</span>
+                    <span className="ms-2 text-xs text-muted">
+                      {PRIORITY[task.priority]} · {WEIGHT_LABEL[task.weight]}
+                      {task.seat && ` · ${task.seat}`}
+                    </span>
+                    <span className="mt-1 block whitespace-pre-wrap leading-6 text-muted">{task.description}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {draft.notes && <p className="rounded-lg bg-surface p-3 text-sm leading-7">ملاحظات: {draft.notes}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={addPicked} disabled={busy || !picked.some(Boolean)}>
+              إضافة المختار ({picked.filter(Boolean).length})
+            </Button>
+            <Button variant="ghost" onClick={onCancel}>{t.cancel}</Button>
+          </div>
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
+      <p className="text-xs text-muted">مسودة من الذكاء الاصطناعي: راجعها قبل ما تضيفها.</p>
+    </div>
   );
 }
