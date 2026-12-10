@@ -22,6 +22,7 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/assessment/entry", label: t.nav.assessment, roles: ["programmer"] },
   { href: "/projects", label: t.nav.projects, roles: [] },
   { href: "/me/applications", label: t.nav.myApplications, roles: ["programmer"] },
+  { href: "/me/progress", label: "نقاطي وشهاداتي", roles: ["programmer"] },
   { href: "/client/projects", label: t.nav.clientProjects, roles: ["client"] },
   { href: "/org", label: t.nav.organizations, roles: ["client"] },
   { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },

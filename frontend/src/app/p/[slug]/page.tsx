@@ -5,6 +5,7 @@ import { Logo } from "@/components/logo";
 import { Badge, Card } from "@/components/ui";
 import type { PublicProfile } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { CATEGORY, DIFFICULTY } from "@/lib/projects";
 
 const API = `${(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "")}/api/v1`;
 
@@ -34,6 +35,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/p/[slug]
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{p.full_name}</h1>
           <Badge>{levelName}</Badge>
+          {p.total_points > 0 && <Badge tone="muted">{p.total_points} نقطة</Badge>}
         </div>
         <p className="mt-2 text-sm text-muted">
           {[p.university, p.graduation_year && `دفعة ${p.graduation_year}`].filter(Boolean).join(" · ")}
@@ -45,6 +47,38 @@ export default async function PublicProfilePage({ params }: PageProps<"/p/[slug]
           </a>
         )}
       </Card>
+
+      {p.completed_projects.length > 0 && (
+        <Card>
+          <h2 className="font-semibold">مشاريع أكملها على كاشاد</h2>
+          <ul className="mt-4 flex flex-col gap-3">
+            {p.completed_projects.map((c) => (
+              <li key={c.verification_code} className="rounded-lg border border-line px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">{c.public_title}</p>
+                  <Link className="text-xs text-brand underline" href={`/verify/${c.verification_code}`}>
+                    الشهادة ✓
+                  </Link>
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  {[
+                    c.role_title,
+                    CATEGORY[c.category] ?? c.category,
+                    DIFFICULTY[c.difficulty] ?? c.difficulty,
+                    c.reviewer_rating && `تقييم المشرف ${c.reviewer_rating}/5`,
+                    new Date(c.completed_on).toLocaleDateString("ar-IQ", { dateStyle: "medium" }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {c.technologies.length > 0 && (
+                  <p className="mt-1 text-xs text-muted" dir="ltr">{c.technologies.join(" · ")}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {p.verified_skills.length > 0 && (
         <Card>

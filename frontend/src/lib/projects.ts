@@ -14,7 +14,11 @@ export const PROJECT_STATUS: Record<string, string> = {
   in_progress: "قيد التنفيذ",
   at_risk: "متأخر",
   final_review: "المراجعة النهائية",
-  delivered: "مُسلّم",
+  delivered: "مُسلّم — بانتظار استلام العميل",
+  rated: "مُستلَم",
+  warranty: "بفترة الضمان",
+  closed: "مُغلق ومكتمل",
+  disputed: "عليه نزاع",
   cancelled: "ملغي",
 };
 export const APPLICATION_STATUS: Record<string, string> = {

@@ -112,6 +112,20 @@ export type PublicProfile = {
   verified_skills: Skill[];
   declared_skills: Skill[];
   member_since: string;
+  total_points: number;
+  completed_projects: CompletedProject[];
+};
+
+export type CompletedProject = {
+  verification_code: string;
+  public_title: string;
+  role_title: string;
+  category: string;
+  difficulty: string;
+  technologies: string[];
+  reviewer_rating: number | null;
+  points: number;
+  completed_on: string;
 };
 
 export type Organization = {
@@ -122,6 +136,7 @@ export type Organization = {
   sector: string;
   description: string;
   city: string;
+  github_account: string;
   verified: boolean;
   my_role: "owner" | "member" | null;
 };
@@ -447,4 +462,72 @@ export const work = {
     api<Workspace>(`/review/projects/${id}/deliver`, { method: "POST", body }),
   linkRepo: (id: string, github_repo: string) =>
     api<Workspace>(`/review/projects/${id}/repo`, { method: "PUT", body: { github_repo } }),
+};
+
+// ---------- Sprint 4: closing, points, levels, certificates ----------
+
+export type Certificate = CompletedProject & {
+  kind: string;
+  programmer_name: string;
+  reviewer_name: string;
+  issued_at: string;
+  revoked: boolean;
+};
+export type VerifiedCertificate = Certificate & { revoked_reason: string; profile_slug: string | null };
+
+export type Closing = {
+  status: string;
+  my_role: string;
+  delivered_at: string | null;
+  accept_deadline: string | null;
+  warranty_ends_at: string | null;
+  closed_at: string | null;
+  ownership_transferred_at: string | null;
+  can_accept: boolean;
+  can_rate_client: boolean;
+  client_rating: number | null;
+  my_certificate: Certificate | null;
+};
+
+export type PointsBreakdown = {
+  points: number;
+  base: number;
+  days_late: number;
+  time: number;
+  reviewer_rating: number;
+  client_rating: number | null;
+  quality: number;
+  share: number;
+  team_bonus: number;
+  first_pass: boolean;
+  first_pass_bonus: number;
+};
+
+export type Progress = {
+  level: string;
+  total_points: number;
+  stats: { points: number; projects: number; team_projects: number; avg: number | null };
+  next_level: string | null;
+  requirements: { key: string; needed: number; have: number | null; met: boolean }[];
+  history: { from_level: string; to_level: string; created_at: string }[];
+  entries: {
+    id: string;
+    kind: string;
+    points: number;
+    project_title: string | null;
+    breakdown: Partial<PointsBreakdown>;
+    note: string;
+    created_at: string;
+  }[];
+  certificates: Certificate[];
+};
+
+export type RatingBody = { quality: number; timeliness: number; comment: string };
+
+export const progress = {
+  closing: (id: string) => api<Closing>(`/projects/${id}/closing`),
+  accept: (id: string, body: RatingBody) => api<Closing>(`/projects/${id}/accept`, { method: "POST", body }),
+  rateClient: (id: string, body: RatingBody) =>
+    api<Closing>(`/projects/${id}/rate-client`, { method: "POST", body }),
+  mine: () => api<Progress>("/me/progress"),
 };

@@ -346,10 +346,15 @@ def test_repo_created_and_team_invited_when_project_starts(
     assert fake_github == [("create", project.pk), ("invite", "kashad-org/clinic", "prog-gh")]
     assert RepoAccess.objects.get().granted_at is not None
 
-    # Delivering the project revokes write access.
+    # Access stays through delivery and warranty (bug fixes), and is revoked on cancellation.
     with django_capture_on_commit_callbacks(execute=True):
         project.transition("final_review")
         project.transition("delivered")
+    assert fake_github[-1][0] == "invite"
+    Project.objects.filter(pk=project.pk).update(status="awaiting_deposit")
+    project.refresh_from_db()
+    with django_capture_on_commit_callbacks(execute=True):
+        project.transition("cancelled")
     assert fake_github[-1] == ("revoke", "kashad-org/clinic", "prog-gh")
     assert RepoAccess.objects.get().revoked_at is not None
 

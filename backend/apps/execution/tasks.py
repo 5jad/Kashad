@@ -32,7 +32,15 @@ def sync_access(project_id: str) -> None:
     project = Project.objects.get(pk=project_id)
     if not project.github_repo:
         return
-    still_working = project.status in {"in_progress", "at_risk", "final_review"}
+    # Access lasts through the warranty window so the team can fix bugs; it ends when the project closes.
+    still_working = project.status in {
+        "in_progress",
+        "at_risk",
+        "final_review",
+        "delivered",
+        "rated",
+        "warranty",
+    }
     active = (
         {
             a.programmer_id: a.programmer
@@ -64,3 +72,24 @@ def sync_access(project_id: str) -> None:
             github.revoke(project.github_repo, access.github_username)
             access.revoked_at = timezone.now()
             access.save(update_fields=["revoked_at", "updated_at"])
+
+
+@shared_task(autoretry_for=(github.GitHubError,), retry_backoff=60, max_retries=5)
+def finalize_repo(project_id: str) -> str:
+    """After closing: revoke the team, then give the repo to the client (or archive training repos)."""
+    if not github.enabled():
+        return "github disabled"
+    project = Project.objects.select_related("organization").get(pk=project_id)
+    if not project.github_repo or project.ownership_transferred_at:
+        return "nothing to do"
+    sync_access(project_id)
+    if project.origin == "platform":
+        github.archive(project.github_repo)
+        return "archived"
+    owner = project.organization.github_account if project.organization else ""
+    if not owner:
+        return "waiting for client github account"
+    project.github_repo = github.transfer(project.github_repo, owner)
+    project.ownership_transferred_at = timezone.now()
+    project.save(update_fields=["github_repo", "ownership_transferred_at", "updated_at"])
+    return "transferred"

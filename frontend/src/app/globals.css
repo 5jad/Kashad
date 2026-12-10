@@ -45,3 +45,29 @@ body {
   border: 1px solid var(--border);
   backdrop-filter: blur(12px);
 }
+
+/* Certificate: one A4 landscape page, nothing but the certificate. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .certificate-page {
+    padding: 0 !important;
+    max-width: none !important;
+    min-height: 0 !important;
+  }
+  .certificate {
+    box-shadow: none !important;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

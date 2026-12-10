@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.assessments",
     "apps.projects",
     "apps.execution",
+    "apps.progress",
 ]
 
 MIDDLEWARE = [
@@ -158,7 +159,10 @@ CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULE: dict = {}
+CELERY_BEAT_SCHEDULE: dict = {
+    "projects-auto-accept": {"task": "apps.progress.tasks.auto_accept", "schedule": 60 * 60},
+    "projects-close-warranty": {"task": "apps.progress.tasks.close_warranty", "schedule": 60 * 60},
+}
 
 LOGGING = {
     "version": 1,
@@ -182,3 +186,7 @@ GITHUB_APP_PRIVATE_KEY_PATH = env("GITHUB_APP_PRIVATE_KEY_PATH", default="")
 GITHUB_ORG = env("GITHUB_ORG", default="")
 GITHUB_TEMPLATE_REPO = env("GITHUB_TEMPLATE_REPO", default="")  # "owner/name", optional
 GITHUB_WEBHOOK_SECRET = env("GITHUB_WEBHOOK_SECRET", default="")
+
+# --- Project closing -----------------------------------------------------------
+ACCEPT_DAYS = env.int("ACCEPT_DAYS", default=7)  # client silence after delivery counts as acceptance
+WARRANTY_DAYS = env.int("WARRANTY_DAYS", default=14)

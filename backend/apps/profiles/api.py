@@ -66,7 +66,8 @@ def public_profile(request, slug: str):
             Prefetch(
                 "skills",
                 queryset=ProgrammerSkill.objects.select_related("technology").order_by("-score"),
-            )
+            ),
+            "certificates",
         )
         .filter(public_slug=slug, is_public=True, user__is_active=True)
         .exclude(status=ProgrammerStatus.SUSPENDED)

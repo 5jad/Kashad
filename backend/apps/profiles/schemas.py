@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from ninja import Schema
 from pydantic import Field
@@ -64,6 +64,18 @@ class SkillsIn(Schema):
     technologies: list[str] = Field(max_length=15)  # slugs
 
 
+class CompletedProjectOut(Schema):
+    verification_code: str
+    public_title: str
+    role_title: str
+    category: str
+    difficulty: str
+    technologies: list[str]
+    reviewer_rating: int | None
+    points: int
+    completed_on: date
+
+
 class PublicProfileOut(Schema):
     public_slug: str
     full_name: str
@@ -75,6 +87,12 @@ class PublicProfileOut(Schema):
     verified_skills: list[SkillOut]
     declared_skills: list[SkillOut]
     member_since: datetime
+    total_points: int
+    completed_projects: list[CompletedProjectOut]
+
+    @staticmethod
+    def resolve_completed_projects(obj):
+        return [c for c in obj.certificates.all() if c.revoked_at is None]
 
     @staticmethod
     def resolve_full_name(obj) -> str:

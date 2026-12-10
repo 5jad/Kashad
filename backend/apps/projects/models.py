@@ -105,6 +105,9 @@ class Project(StateMachineMixin, BaseModel):
     submitted_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True, db_index=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    warranty_ends_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    ownership_transferred_at = models.DateTimeField(null=True, blank=True)
 
     TRANSITIONS = {
         "draft": {"pending_review"},

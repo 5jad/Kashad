@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ClosingPanel } from "@/components/closing-panel";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
 import { ApiError, work, type Activity, type WorkMilestone, type Workspace } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -61,6 +62,8 @@ export function WorkspaceView({ id }: { id: string }) {
         {ws.my_role !== "client" && <RepoLine ws={ws} onChange={setWs} />}
         {ws.delivered_at && <p className="mt-4 text-sm text-brand">انسلّم المشروع بتاريخ {formatDate(ws.delivered_at)}.</p>}
       </Card>
+
+      <ClosingPanel projectId={ws.id} status={ws.status} />
 
       {ws.milestones.length === 0 && (
         <Card>
@@ -323,7 +326,7 @@ function Deliver({ projectId, onDone }: { projectId: string; onDone: (w: Workspa
   return (
     <Card>
       <h2 className="font-semibold">التسليم النهائي</h2>
-      <p className="mt-2 text-sm leading-7 text-muted">كل المراحل معتمدة. بعد التسليم ينسحب وصول المبرمجين للريبو، والمشروع يروح للعميل.</p>
+      <p className="mt-2 text-sm leading-7 text-muted">كل المراحل معتمدة. بعد التسليم يستلم العميل ويبدأ الضمان؛ وصول المبرمجين للريبو يبقى للإصلاحات لغاية ما ينغلق المشروع، وبعدها تنتقل ملكية الريبو للعميل.</p>
       <form
         className="mt-4 flex flex-col gap-3"
         onSubmit={async (e) => {

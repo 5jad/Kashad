@@ -18,6 +18,8 @@ from apps.execution.api import webhook_router as github_webhook_router
 from apps.organizations.api import admin_router as organizations_admin_router
 from apps.organizations.api import router as organizations_router
 from apps.profiles.api import router as profiles_router
+from apps.progress.api import public_router as certificates_router
+from apps.progress.api import router as progress_router
 from apps.projects.api import admin_router as projects_admin_router
 from apps.projects.api import review_router as projects_review_router
 from apps.projects.api import router as projects_router
@@ -91,6 +93,8 @@ api.add_router("/review", projects_review_router)
 api.add_router("/", execution_router)
 api.add_router("/review", execution_review_router)
 api.add_router("/", github_webhook_router)
+api.add_router("/", progress_router)
+api.add_router("/", certificates_router)
 api.add_router("/admin", accounts_admin_router)
 api.add_router("/admin", organizations_admin_router)
 api.add_router("/admin", projects_admin_router)

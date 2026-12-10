@@ -27,6 +27,7 @@ class OrganizationOut(Schema):
     sector: str
     description: str
     city: str
+    github_account: str
     verified: bool
     my_role: str | None = None
 
@@ -42,6 +43,9 @@ class OrganizationIn(Schema):
 
 class OrganizationUpdateIn(Schema):
     kind: Literal["individual", "company"] | None = None
+    github_account: str | None = Field(
+        default=None, max_length=39, pattern=r"^$|^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
+    )
     name: str | None = Field(default=None, min_length=2, max_length=150)
     website: HttpUrl | None = None
     sector: str | None = Field(default=None, max_length=100)
@@ -82,6 +86,7 @@ def _out(org: Organization, role: str | None) -> dict:
         "sector": org.sector,
         "description": org.description,
         "city": org.city,
+        "github_account": org.github_account,
         "verified": org.verified,
         "my_role": role,
     }

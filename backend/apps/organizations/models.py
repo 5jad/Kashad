@@ -18,6 +18,8 @@ class Organization(BaseModel):
     sector = models.CharField(max_length=100, blank=True)
     description = models.TextField(max_length=2000, blank=True)
     city = models.CharField(max_length=100, blank=True)
+    # GitHub user or org that receives finished project repositories.
+    github_account = models.CharField(max_length=39, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
     verified_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

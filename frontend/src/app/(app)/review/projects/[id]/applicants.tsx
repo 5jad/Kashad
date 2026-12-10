@@ -55,7 +55,7 @@ export function Applicants({ id }: { id: string }) {
         <h1 className="text-2xl font-bold">{p.title}</h1>
         <Badge>{PROJECT_STATUS[p.status] ?? p.status}</Badge>
         <Link href={`/projects/${p.id}`} className="text-sm text-muted underline">صفحة المشروع</Link>
-        {["in_progress", "at_risk", "final_review", "delivered"].includes(p.status) && (
+        {["in_progress", "at_risk", "final_review", "delivered", "rated", "warranty", "closed"].includes(p.status) && (
           <Link href={`/work/${p.id}`} className="text-sm text-brand underline">مساحة العمل</Link>
         )}
       </div>

@@ -146,3 +146,13 @@ def revoke(full_name: str, username: str) -> None:
     for inv in invitations:
         if (inv.get("invitee") or {}).get("login", "").lower() == username.lower():
             _call("DELETE", f"/repos/{full_name}/invitations/{inv['id']}", ok=(204, 404))
+
+
+def transfer(full_name: str, new_owner: str) -> str:
+    """Hand the repository to the client. GitHub asks a personal account owner to accept it by email."""
+    resp = _call("POST", f"/repos/{full_name}/transfer", json={"new_owner": new_owner})
+    return resp.json().get("full_name", f"{new_owner}/{full_name.split('/', 1)[1]}")
+
+
+def archive(full_name: str) -> None:
+    _call("PATCH", f"/repos/{full_name}", json={"archived": True})

@@ -42,6 +42,7 @@ export function OrgDetail({ id }: { id: string }) {
         name: String(f.get("name")),
         sector: String(f.get("sector")),
         city: String(f.get("city")),
+        github_account: String(f.get("github_account")).trim(),
         description: String(f.get("description")),
         ...(website ? { website } : {}),
       }));
@@ -96,6 +97,9 @@ export function OrgDetail({ id }: { id: string }) {
             </Field>
             <Field label="القطاع"><Input name="sector" defaultValue={org.sector} maxLength={100} /></Field>
             <Field label="المدينة"><Input name="city" defaultValue={org.city} maxLength={100} /></Field>
+            <Field label="حساب GitHub (اختياري)" hint="بعد انتهاء الضمان ننقل ملكية الريبو لهذا الحساب أو المنظمة.">
+              <Input name="github_account" defaultValue={org.github_account} maxLength={39} dir="ltr" pattern="[A-Za-z0-9-]*" placeholder="clinic-co" />
+            </Field>
             <Field label="الموقع الإلكتروني"><Input name="website" type="url" dir="ltr" defaultValue={org.website} /></Field>
             <div className="md:col-span-2">
               <Field label="نبذة"><Textarea name="description" defaultValue={org.description} maxLength={2000} /></Field>
