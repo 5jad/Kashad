@@ -453,6 +453,7 @@ def request_replacement(hire: Hire, user, reason: str, request=None) -> Hire:
     return hire
 
 
+@transaction.atomic
 def admin_set(hire: Hire, to: str, actor, note: str, request=None) -> Hire:
     if to == HireStatus.CONFIRMED:
         hire.admin_note = note
@@ -460,6 +461,10 @@ def admin_set(hire: Hire, to: str, actor, note: str, request=None) -> Hire:
         return confirm(hire, actor, request=request)
     hire.admin_note = note
     hire.save(update_fields=["admin_note", "updated_at"])
+    if to == HireStatus.FEE_PAID:
+        from apps.payments.services import record_hiring_fee
+
+        record_hiring_fee(hire, actor, note)
     hire.transition(to, actor=actor, reason=note)
     audit("hire.admin_status", actor=actor, target=hire, data={"to": to}, request=request)
     return hire

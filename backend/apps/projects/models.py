@@ -246,6 +246,8 @@ class Assignment(BaseModel):
     left_at = models.DateTimeField(null=True, blank=True)
     leave_reason = models.CharField(max_length=12, choices=LeaveReason, blank=True)
     leave_note = models.CharField(max_length=1000, blank=True)
+    # Paid projects: share actually paid / share before quality deductions, set when the project closes.
+    quality_factor = models.FloatField(null=True, blank=True)
 
     class Meta:
         constraints = [

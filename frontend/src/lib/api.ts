@@ -400,6 +400,7 @@ export type Workspace = {
   title: string;
   status: string;
   category: string;
+  currency: string;
   my_role: "programmer" | "reviewer" | "admin" | "client";
   mode: "solo" | "team";
   is_lead: boolean;
@@ -952,5 +953,83 @@ export const talent = {
     setStatus: (id: string, to: Track["status"]) => api<AdminTrack>(`/admin/tracks/${id}/status`, POST({ to })),
     hires: () => api<Hire[]>("/admin/hires"),
     hireStatus: (id: string, to: string, note: string) => api<Hire>(`/admin/hires/${id}/status`, POST({ to, note })),
+  },
+};
+
+// ---------- Sprint 10: money (ledger, escrow, wallets, payouts) ----------
+
+export type PayMethod = "zaincash" | "fastpay" | "qicard" | "bank" | "manual";
+export type Deposit = {
+  id: string;
+  project_id: string;
+  project_title: string;
+  currency: string;
+  declared_amount: number;
+  confirmed_amount: number | null;
+  method: PayMethod;
+  reference: string;
+  note: string;
+  status: "pending" | "confirmed" | "rejected";
+  admin_note: string;
+  submitted_by: string;
+  created_at: string;
+};
+export type Movement = { kind: string; kind_label: string; amount: number; memo: string; created_at: string };
+export type Escrow = {
+  currency: string;
+  price: number;
+  held: number;
+  deposited: number;
+  released: number;
+  refunded: number;
+  pool: number;
+  deposits: Deposit[];
+  movements: Movement[];
+};
+export type Wallet = { kind: "programmer_wallet" | "reviewer_wallet"; currency: string; balance: number; reserved: number; available: number };
+export type LedgerRow = Movement & { wallet: string; currency: string; project_title: string | null };
+export type Payout = {
+  id: string;
+  user_name: string;
+  currency: string;
+  amount: number;
+  method: PayMethod;
+  destination_hint: string;
+  status: "requested" | "approved" | "paid" | "rejected" | "cancelled";
+  reference: string;
+  admin_note: string;
+  created_at: string;
+  paid_at: string | null;
+};
+export type PaymentsSummary = {
+  totals: { currency: string; platform_revenue: number; escrow: number; quality_pools: number; wallets: number; external: number; balanced: boolean }[];
+  unsettled: { project_id: string; title: string; currency: string; escrow: number; pool: number }[];
+  pending_deposits: number;
+  pending_payouts: number;
+};
+
+export const money = {
+  escrow: (projectId: string) => api<Escrow>(`/projects/${projectId}/escrow`),
+  deposit: (projectId: string, body: { amount: number; method: PayMethod; reference: string; note: string }) =>
+    api<Deposit>(`/projects/${projectId}/deposits`, POST(body)),
+  release: (milestoneId: string) => api<{ status: string }>(`/milestones/${milestoneId}/release`, POST()),
+  wallets: () => api<Wallet[]>("/me/wallets"),
+  ledger: () => api<LedgerRow[]>("/me/ledger"),
+  payouts: () => api<Payout[]>("/me/payouts"),
+  requestPayout: (body: { currency: string; amount: number; method: PayMethod; destination: string; wallet: Wallet["kind"] }) =>
+    api<Payout>("/me/payouts", POST(body)),
+  cancelPayout: (id: string) => api<Payout>(`/me/payouts/${id}/cancel`, POST()),
+  admin: {
+    summary: () => api<PaymentsSummary>("/admin/payments/summary"),
+    deposits: (status = "") => api<Deposit[]>(`/admin/payments/deposits${status ? `?status=${status}` : ""}`),
+    confirm: (id: string, amount: number, note: string) => api<Deposit>(`/admin/payments/deposits/${id}/confirm`, POST({ amount, note })),
+    reject: (id: string, note: string) => api<Deposit>(`/admin/payments/deposits/${id}/reject`, POST({ note })),
+    payouts: (status = "") => api<Payout[]>(`/admin/payments/payouts${status ? `?status=${status}` : ""}`),
+    destination: (id: string) => api<{ destination: string }>(`/admin/payments/payouts/${id}/destination`),
+    decide: (id: string, to: "approved" | "paid" | "rejected", reference: string, note: string) =>
+      api<Payout>(`/admin/payments/payouts/${id}/decide`, POST({ to, reference, note })),
+    refund: (projectId: string, amount: number, note: string) =>
+      api<{ held: number }>(`/admin/payments/projects/${projectId}/refund`, POST({ amount, note })),
+    settle: (projectId: string) => api<{ held: number; pool: number }>(`/admin/payments/projects/${projectId}/settle`, POST()),
   },
 };

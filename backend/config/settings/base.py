@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.ai",
     "apps.tracks",
     "apps.hiring",
+    "apps.payments",
 ]
 
 MIDDLEWARE = [
@@ -202,6 +203,10 @@ AI_REVIEW_MODEL = env("AI_REVIEW_MODEL", default="claude-sonnet-5-5")
 AI_ASSISTANT_MODEL = env("AI_ASSISTANT_MODEL", default="claude-haiku-5-5")
 AI_ASSISTANT_DAILY_LIMIT = env.int("AI_ASSISTANT_DAILY_LIMIT", default=30)
 AI_FAKE = env.bool("AI_FAKE", default=False)  # local development only, needs DEBUG
+
+# Encrypts payout destinations (wallet numbers, IBANs). A Fernet key; if empty one is derived from
+# SECRET_KEY, so rotating SECRET_KEY without setting this makes old destinations unreadable.
+PAYOUT_ENCRYPTION_KEY = env("PAYOUT_ENCRYPTION_KEY", default="")
 
 GITHUB_APP_ID = env("GITHUB_APP_ID", default="")
 GITHUB_APP_INSTALLATION_ID = env("GITHUB_APP_INSTALLATION_ID", default="")

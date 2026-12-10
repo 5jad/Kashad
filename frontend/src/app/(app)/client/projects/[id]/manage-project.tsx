@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { EscrowPanel } from "@/components/escrow-panel";
 import { PriceBreakdown } from "@/components/price-breakdown";
 import { Badge, Button, Card, ErrorText } from "@/components/ui";
 import { ApiError, projects, type ProjectDetail } from "@/lib/api";
@@ -16,7 +17,7 @@ const NEXT_STEP: Record<string, string> = {
   pending_review: "الإدارة تراجع المشروع هسه. راح توصلك ملاحظاتها هنا.",
   changes_requested: "الإدارة طلبت تعديلات (شوف الملاحظات). عدّل وأرسله مرة ثانية.",
   rejected: "المشروع انرفض. شوف السبب بالملاحظات.",
-  awaiting_deposit: "انقبل المشروع. الدفع والإيداع ينفتح بمرحلة المال، وبعدها ينشر.",
+  awaiting_deposit: "انقبل المشروع. يبقى تحوّلون مبلغه وتسجلون الوصل تحت؛ أول ما تتأكد الإدارة، ينتشر للمبرمجين.",
   open: "المشروع منشور والمبرمجين يقدمون عليه. المراجع يختار الأنسب لكل مقعد.",
   selecting: "المراجع يختار المبرمجين للمقاعد.",
   in_progress: "الفريق اكتمل والمشروع قيد التنفيذ. تكدر تتابع المراحل والتاسكات من «متابعة التنفيذ».",
@@ -76,6 +77,9 @@ export function ManageProject({ id }: { id: string }) {
         )}
         <div className="mt-3"><ErrorText>{error}</ErrorText></div>
       </Card>
+      {p.category === "paid" && !["draft", "pending_review", "changes_requested", "rejected"].includes(p.status) && (
+        <EscrowPanel projectId={p.id} status={p.status} onChange={() => projects.get(p.id).then(setP)} />
+      )}
 
       {p.review_notes.length > 0 && (
         <Card>

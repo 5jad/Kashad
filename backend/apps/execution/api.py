@@ -62,6 +62,7 @@ class WorkspaceOut(Schema):
     title: str
     status: str
     category: str
+    currency: str
     my_role: str
     mode: str
     is_lead: bool
@@ -224,6 +225,7 @@ def _workspace(project: Project, role: str, user=None) -> dict:
         "title": project.title,
         "status": project.status,
         "category": project.category,
+        "currency": project.currency,
         "my_role": role,
         "mode": project.mode,
         "is_lead": role == "programmer" and team.lead_assignment(user, project) is not None,

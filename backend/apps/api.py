@@ -22,6 +22,9 @@ from apps.hiring.api import router as hiring_router
 from apps.notifications.api import router as notifications_router
 from apps.organizations.api import admin_router as organizations_admin_router
 from apps.organizations.api import router as organizations_router
+from apps.payments.api import admin_router as payments_admin_router
+from apps.payments.api import router as payments_router
+from apps.payments.ledger import LedgerError
 from apps.profiles.api import router as profiles_router
 from apps.progress.api import public_router as certificates_router
 from apps.progress.api import router as progress_router
@@ -79,6 +82,12 @@ def on_invalid_transition(request, exc: InvalidTransition):
     )
 
 
+@api.exception_handler(LedgerError)
+def on_ledger_error(request, exc: LedgerError):
+    # A guard tripped (would overdraw, unbalanced...). Nothing was written: the transaction rolled back.
+    return _error(request, 409, "ledger_rejected", "الحركة المالية انرفضت لأنها تخالف قواعد الدفتر.")
+
+
 @api.exception_handler(Http404)
 def on_not_found(request, exc):
     return _error(request, 404, "not_found", "غير موجود.")
@@ -109,6 +118,7 @@ api.add_router("/", disputes_router)
 api.add_router("/", ai_router)
 api.add_router("/", tracks_router)
 api.add_router("/", hiring_router)
+api.add_router("/", payments_router)
 api.add_router("/", quality_reviewer_router)
 api.add_router("/admin", quality_admin_router)
 api.add_router("/admin", accounts_admin_router)
@@ -116,3 +126,4 @@ api.add_router("/admin", organizations_admin_router)
 api.add_router("/admin", projects_admin_router)
 api.add_router("/admin", tracks_admin_router)
 api.add_router("/admin", hiring_admin_router)
+api.add_router("/admin", payments_admin_router)

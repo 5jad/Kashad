@@ -54,3 +54,20 @@ export const BREAKDOWN: Record<string, string> = {
   team_experience: "العمل الجماعي",
   level: "المستوى",
 };
+
+export const PAY_METHOD: Record<string, string> = {
+  zaincash: "زين كاش",
+  fastpay: "FastPay",
+  qicard: "كي كارد",
+  bank: "تحويل بنكي",
+  manual: "يدوي",
+};
+export const DEPOSIT_STATUS: Record<string, string> = { pending: "بانتظار التأكيد", confirmed: "مؤكد", rejected: "مرفوض" };
+export const PAYOUT_STATUS: Record<string, string> = {
+  requested: "مطلوب",
+  approved: "موافق عليه",
+  paid: "انصرف",
+  rejected: "مرفوض",
+  cancelled: "ملغي",
+};
+export const WALLET_KIND: Record<string, string> = { programmer_wallet: "محفظة البرمجة", reviewer_wallet: "محفظة المراجعة" };

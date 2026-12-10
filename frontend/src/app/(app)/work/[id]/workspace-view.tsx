@@ -8,9 +8,9 @@ import { DisputeBox } from "@/components/open-dispute";
 import { ProjectChat } from "@/components/project-chat";
 import { TeamPanel } from "@/components/team-panel";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
-import { ApiError, aiApi, work, type Activity, type DraftTask, type WorkMilestone, type WorkTask, type Workspace } from "@/lib/api";
+import { ApiError, aiApi, money, work, type Activity, type DraftTask, type WorkMilestone, type WorkTask, type Workspace } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { MILESTONE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS, formatDate, formatDateTime } from "@/lib/projects";
+import { MILESTONE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS, formatDate, formatDateTime, formatMoney } from "@/lib/projects";
 
 const fetchAll = (id: string) =>
   work.workspace(id).then(async (w) => [w, w.my_role === "client" ? [] : await work.activity(id)] as const);
@@ -221,6 +221,18 @@ function MilestoneCard({ m, ws, supervisor, canAdd, aiOn, onChange }: {
   }
 
   const closed = m.status === "approved" || m.status === "released";
+  const payer = ws.category === "paid" && (ws.my_role === "client" || ws.my_role === "admin");
+
+  async function release() {
+    setError(null);
+    try {
+      await money.release(m.id);
+      await onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.genericError);
+    }
+  }
+
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -229,8 +241,16 @@ function MilestoneCard({ m, ws, supervisor, canAdd, aiOn, onChange }: {
           <h2 className="font-semibold">{m.title}</h2>
           <Badge tone={closed ? "brand" : m.status === "in_review" ? "danger" : "muted"}>{MILESTONE_STATUS[m.status]}</Badge>
         </div>
-        <span className="text-sm text-muted">التسليم: {formatDate(m.due_date)}</span>
+        <span className="text-sm text-muted">
+          {ws.category === "paid" && m.amount != null && `${formatMoney(m.amount, ws.currency)} · `}التسليم: {formatDate(m.due_date)}
+        </span>
       </div>
+      {payer && m.amount != null && m.status === "approved" && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-brand/40 p-3">
+          <p className="text-sm">المشرف اعتمد المرحلة. حرّروا مبلغها حتى يوصل للفريق.</p>
+          <Button className="px-3 py-1.5 text-sm" onClick={release}>حرّر {formatMoney(m.amount, ws.currency)}</Button>
+        </div>
+      )}
       {m.description && <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted">{m.description}</p>}
 
       <ul className="mt-4 flex flex-col gap-2">

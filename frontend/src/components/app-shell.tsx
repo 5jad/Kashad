@@ -27,6 +27,7 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/me/progress", label: "نقاطي وشهاداتي", roles: ["programmer"] },
   { href: "/tracks", label: "المسارات", roles: ["programmer"] },
   { href: "/me/requests", label: "طلبات الشركات", roles: ["programmer"] },
+  { href: "/me/wallet", label: "المحفظة", roles: ["programmer", "reviewer"] },
   { href: "/client/projects", label: t.nav.clientProjects, roles: ["client"] },
   { href: "/org", label: t.nav.organizations, roles: ["client"] },
   { href: "/org/talent", label: "المواهب والتوظيف", roles: ["client"] },
@@ -39,6 +40,7 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/admin/audits", label: "التدقيق", roles: ["admin"] },
   { href: "/admin/metrics", label: "المقاييس", roles: ["admin"] },
   { href: "/admin/talent", label: "المسارات والتوظيف", roles: ["admin"] },
+  { href: "/admin/payments", label: "المدفوعات", roles: ["admin"] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
