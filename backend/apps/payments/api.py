@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja import Router, Schema, Status
 from pydantic import Field
 
@@ -12,10 +13,10 @@ from apps.core import ratelimit
 from apps.core.audit import audit
 from apps.core.errors import ApiError
 from apps.execution.models import Milestone
-from apps.projects.models import Project
+from apps.projects.models import PricingConfig, Project
 
-from . import ledger, services
-from .models import AccountKind, Deposit, LedgerAccount, LedgerEntry, Payout
+from . import ledger, priority, services
+from .models import AccountKind, Deposit, ExchangeRate, LedgerAccount, LedgerEntry, Payout
 
 router = Router(tags=["payments"])
 admin_router = Router(tags=["payments-admin"], auth=admin_only)
@@ -88,6 +89,13 @@ class MovementOut(Schema):
 class EscrowOut(Schema):
     currency: str
     price: int
+    required: int  # price + the priority fee when priority is asked for
+    priority_requested: bool
+    priority_fee: int | None
+    priority_fee_offered: int | None  # what turning priority on would cost now
+    priority_paid: bool
+    priority_queued_at: datetime | None
+    priority_window_ends_at: datetime | None
     held: int
     deposited: int
     released: int
@@ -119,9 +127,17 @@ def project_escrow(request, project_id: UUID):
     acc = services.escrow(p)
     entries = LedgerEntry.objects.filter(account=acc)
     total = lambda q: -(entries.filter(q).aggregate(s=Sum("amount"))["s"] or 0)  # noqa: E731
+    offered = PricingConfig.current(p.currency)
     return {
         "currency": p.currency,
         "price": p.price_amount or 0,
+        "required": priority.required_deposit(p),
+        "priority_requested": p.priority_requested,
+        "priority_fee": p.priority_fee_amount,
+        "priority_fee_offered": offered.priority_fee if offered else None,
+        "priority_paid": p.priority_fee_paid,
+        "priority_queued_at": p.priority_queued_at,
+        "priority_window_ends_at": p.priority_window_ends_at,
         "held": ledger.balance(acc),
         "deposited": -total(Q(transaction__kind="deposit")),
         "released": total(Q(transaction__kind__in=["milestone_release", "final_release"])),
@@ -130,6 +146,17 @@ def project_escrow(request, project_id: UUID):
         "deposits": [_deposit(d) for d in p.deposits.select_related("project", "submitted_by")],
         "movements": _movements(acc),
     }
+
+
+class PriorityIn(Schema):
+    enabled: bool
+
+
+@router.post("/projects/{project_id}/priority", response=EscrowOut, auth=client_only)
+def set_priority(request, project_id: UUID, payload: PriorityIn):
+    p = _client_project(request.auth, project_id)
+    priority.set_priority(p, request.auth, enabled=payload.enabled, request=request)
+    return project_escrow(request, project_id)
 
 
 @router.post("/projects/{project_id}/deposits", response={201: DepositOut}, auth=client_only)
@@ -382,11 +409,23 @@ class UnsettledOut(Schema):
     pool: int
 
 
+class RateOut(Schema):
+    id: UUID
+    effective_on: date
+    iqd_per_usd: int
+    source: str
+    created_by: str
+    created_at: datetime
+
+
 class SummaryOut(Schema):
     totals: list[TotalsOut]
     unsettled: list[UnsettledOut]  # closed projects still holding money: retry settle
     pending_deposits: int
     pending_payouts: int
+    rate: RateOut | None  # the latest rate, for reports only
+    revenue_iqd_approx: int | None  # IQD revenue + USD revenue at that rate; never a real conversion
+    queued_priority: int
 
 
 @admin_router.get("/payments/summary", response=SummaryOut)
@@ -427,9 +466,133 @@ def admin_summary(request):
         )
         row["escrow" if acc.kind == "client_escrow" else "pool"] = acc.s
     unsettled = list(seen.values())
+    rate = ExchangeRate.objects.first()
+    by_cur = {t["currency"]: t["platform_revenue"] for t in totals}
     return {
         "totals": totals,
         "unsettled": unsettled,
         "pending_deposits": Deposit.objects.filter(status="pending").count(),
         "pending_payouts": Payout.objects.filter(status__in=["requested", "approved"]).count(),
+        "rate": _rate(rate) if rate else None,
+        "revenue_iqd_approx": (by_cur["IQD"] + by_cur["USD"] * rate.iqd_per_usd // 100 if rate else None),
+        "queued_priority": Project.objects.filter(priority_queued_at__isnull=False).count(),
     }
+
+
+# ---------- pricing history & exchange rates ----------
+
+
+class PricingOut(Schema):
+    id: UUID
+    currency: str
+    effective_from: datetime
+    min_price_beginner: int
+    min_price_intermediate: int
+    hiring_fee_base: int | None
+    priority_fee: int | None
+    current: bool
+
+
+class PricingIn(Schema):
+    currency: Literal["IQD", "USD"]
+    effective_from: datetime | None = None  # empty = now
+    min_price_beginner: int = Field(gt=0, le=10**12)
+    min_price_intermediate: int = Field(gt=0, le=10**12)
+    hiring_fee_base: int | None = Field(default=None, gt=0, le=10**12)
+    priority_fee: int | None = Field(default=None, gt=0, le=10**12)
+
+
+@admin_router.get("/payments/pricing", response=list[PricingOut])
+def admin_pricing(request):
+    current = {c: PricingConfig.current(c) for c in ("IQD", "USD")}
+    live = {r.pk for r in current.values() if r}
+    return [
+        {
+            "id": r.pk,
+            "currency": r.currency,
+            "effective_from": r.effective_from,
+            "min_price_beginner": r.min_price_beginner,
+            "min_price_intermediate": r.min_price_intermediate,
+            "hiring_fee_base": r.hiring_fee_base,
+            "priority_fee": r.priority_fee,
+            "current": r.pk in live,
+        }
+        for r in PricingConfig.objects.all()[:200]
+    ]
+
+
+@admin_router.post("/payments/pricing", response={201: PricingOut})
+def admin_add_pricing(request, payload: PricingIn):
+    """Prices are never edited in place: a new row takes over from its date and old ones stay as history."""
+    when = payload.effective_from or timezone.now()
+    if when < timezone.now() - timedelta(minutes=5):
+        raise ApiError(422, "past_date", "التسعيرة الجديدة تبدي من هسه أو بعدين، مو بالماضي.")
+    if payload.min_price_intermediate < payload.min_price_beginner:
+        raise ApiError(422, "invalid_minimums", "حد المتوسط لازم ما يقل عن حد المبتدئ.")
+    if PricingConfig.objects.filter(currency=payload.currency, effective_from=when).exists():
+        raise ApiError(409, "duplicate", "أكو تسعيرة بنفس الوقت لهالعملة.")
+    row = PricingConfig.objects.create(
+        currency=payload.currency,
+        effective_from=when,
+        min_price_beginner=payload.min_price_beginner,
+        min_price_intermediate=payload.min_price_intermediate,
+        hiring_fee_base=payload.hiring_fee_base,
+        priority_fee=payload.priority_fee,
+    )
+    audit(
+        "pricing.add",
+        actor=request.auth,
+        target=row,
+        data=payload.dict(exclude={"effective_from"}),
+        request=request,
+    )
+    current = PricingConfig.current(row.currency)
+    return Status(
+        201,
+        {
+            "id": row.pk,
+            "currency": row.currency,
+            "effective_from": row.effective_from,
+            "min_price_beginner": row.min_price_beginner,
+            "min_price_intermediate": row.min_price_intermediate,
+            "hiring_fee_base": row.hiring_fee_base,
+            "priority_fee": row.priority_fee,
+            "current": bool(current and current.pk == row.pk),
+        },
+    )
+
+
+def _rate(r: ExchangeRate) -> dict:
+    return {
+        "id": r.pk,
+        "effective_on": r.effective_on,
+        "iqd_per_usd": r.iqd_per_usd,
+        "source": r.source,
+        "created_by": r.created_by.full_name,
+        "created_at": r.created_at,
+    }
+
+
+class RateIn(Schema):
+    effective_on: date
+    iqd_per_usd: int = Field(gt=100, lt=100000)
+    source: str = Field(default="", max_length=120)
+
+
+@admin_router.get("/payments/rates", response=list[RateOut])
+def admin_rates(request):
+    return [_rate(r) for r in ExchangeRate.objects.select_related("created_by")[:100]]
+
+
+@admin_router.post("/payments/rates", response={201: RateOut})
+def admin_add_rate(request, payload: RateIn):
+    if ExchangeRate.objects.filter(effective_on=payload.effective_on).exists():
+        raise ApiError(409, "duplicate", "أكو سعر صرف لهاليوم.")
+    r = ExchangeRate.objects.create(
+        effective_on=payload.effective_on,
+        iqd_per_usd=payload.iqd_per_usd,
+        source=payload.source,
+        created_by=request.auth,
+    )
+    audit("rate.add", actor=request.auth, target=r, data={"iqd_per_usd": r.iqd_per_usd}, request=request)
+    return Status(201, _rate(r))

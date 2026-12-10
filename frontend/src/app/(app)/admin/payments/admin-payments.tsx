@@ -2,24 +2,28 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
-import { ApiError, money, type Deposit, type PaymentsSummary, type Payout } from "@/lib/api";
+import { ApiError, money, type Deposit, type ExchangeRate, type PaymentsSummary, type Payout, type PricingRow } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { formatDate, formatMoney, fromMinor, toMinor } from "@/lib/projects";
 import { PAYOUT_STATUS, PAY_METHOD } from "@/lib/talent";
 
 const fetchAll = () =>
-  Promise.all([money.admin.summary(), money.admin.deposits("pending"), money.admin.payouts()]);
+  Promise.all([money.admin.summary(), money.admin.deposits("pending"), money.admin.payouts(), money.admin.pricing(), money.admin.rates()]);
 
 export function AdminPayments() {
   const [summary, setSummary] = useState<PaymentsSummary | null>(null);
   const [deposits, setDeposits] = useState<Deposit[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [pricing, setPricing] = useState<PricingRow[]>([]);
+  const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(() => fetchAll().then(([s, d, p]) => {
+  const refresh = useCallback(() => fetchAll().then(([s, d, p, pr, r]) => {
     setSummary(s);
     setDeposits(d);
     setPayouts(p);
+    setPricing(pr);
+    setRates(r);
   }), []);
   useEffect(() => {
     refresh();
@@ -63,6 +67,20 @@ export function AdminPayments() {
         ))}
       </section>
 
+      <Card className="flex flex-wrap items-center justify-between gap-3">
+        <div data-testid="revenue-approx">
+          <p className="text-sm text-muted">إيرادات المنصة الكلية تقريباً بالدينار</p>
+          <p className="text-xl font-bold">
+            {summary.revenue_iqd_approx != null ? formatMoney(summary.revenue_iqd_approx, "IQD") : "سجّل سعر صرف أول"}
+          </p>
+          <p className="text-xs text-muted">
+            للتقارير بس؛ ماكو تحويل فعلي بين العملات.
+            {summary.rate && ` سعر الصرف ${summary.rate.iqd_per_usd.toLocaleString("en-US")} د.ع للدولار (${summary.rate.effective_on}).`}
+          </p>
+        </div>
+        {summary.queued_priority > 0 && <Badge tone="muted">مشاريع أولوية بالطابور: {summary.queued_priority}</Badge>}
+      </Card>
+
       {summary.unsettled.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-semibold">مشاريع مغلقة بيها فلوس ما انوزعت</h2>
@@ -99,6 +117,8 @@ export function AdminPayments() {
       </section>
 
       <Refund run={run} />
+      <Pricing rows={pricing} run={run} />
+      <Rates rows={rates} run={run} />
     </div>
   );
 }
@@ -191,6 +211,96 @@ function Refund({ run }: { run: Run }) {
           استرجع
         </Button>
       </div>
+    </section>
+  );
+}
+
+const PRICE_FIELDS = [
+  ["min_price_beginner", "حد أدنى مبتدئ"],
+  ["min_price_intermediate", "حد أدنى متوسط"],
+  ["hiring_fee_base", "رسم التوظيف الأساسي"],
+  ["priority_fee", "رسم الأولوية"],
+] as const;
+
+function Pricing({ rows, run }: { rows: PricingRow[]; run: Run }) {
+  const [currency, setCurrency] = useState<"IQD" | "USD">("IQD");
+  const [from, setFrom] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  function save() {
+    const body = Object.fromEntries(PRICE_FIELDS.map(([k]) => [k, values[k] ? toMinor(values[k], currency) : null]));
+    if (!body.min_price_beginner || !body.min_price_intermediate) return;
+    run(async () => {
+      await money.admin.addPricing({
+        currency,
+        ...(from ? { effective_from: new Date(from).toISOString() } : {}),
+        min_price_beginner: body.min_price_beginner!,
+        min_price_intermediate: body.min_price_intermediate!,
+        hiring_fee_base: body.hiring_fee_base,
+        priority_fee: body.priority_fee,
+      });
+      setValues({});
+      setFrom("");
+    });
+  }
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">التسعير</h2>
+      <p className="text-sm text-muted">ما نعدّل تسعيرة قديمة: نضيف وحدة جديدة تبدي من تاريخها، والقديمة تبقى بالسجل.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-muted">
+            <tr><th className="p-2 text-start">العملة</th><th className="p-2 text-start">تبدي من</th>{PRICE_FIELDS.map(([k, l]) => <th key={k} className="p-2 text-start">{l}</th>)}<th /></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-t border-line">
+                <td className="p-2">{r.currency}</td>
+                <td className="p-2">{formatDate(r.effective_from)}</td>
+                {PRICE_FIELDS.map(([k]) => <td key={k} className="p-2">{r[k] != null ? formatMoney(r[k]!, r.currency) : "—"}</td>)}
+                <td className="p-2">{r.current ? <Badge tone="brand">الحالية</Badge> : new Date(r.effective_from) > new Date() ? <Badge tone="muted">قادمة</Badge> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3">
+        <select value={currency} onChange={(e) => setCurrency(e.target.value as "IQD" | "USD")} className="rounded-lg border border-line bg-bg px-3 py-2">
+          <option value="IQD">IQD</option>
+          <option value="USD">USD</option>
+        </select>
+        {PRICE_FIELDS.map(([k, l]) => (
+          <Input key={k} placeholder={l} value={values[k] ?? ""} onChange={(e) => setValues({ ...values, [k]: e.target.value })} className="w-40" dir="ltr" />
+        ))}
+        <Input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className="w-56" aria-label="تبدي من" />
+        <Button onClick={save}>أضف تسعيرة</Button>
+      </div>
+    </section>
+  );
+}
+
+function Rates({ rows, run }: { rows: ExchangeRate[]; run: Run }) {
+  const [day, setDay] = useState("");
+  const [rate, setRate] = useState("");
+  const [source, setSource] = useState("");
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">سعر الصرف (للتقارير)</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="w-44" aria-label="اليوم" />
+        <Input placeholder="دينار للدولار" value={rate} onChange={(e) => setRate(e.target.value)} className="w-36" dir="ltr" />
+        <Input placeholder="المصدر" value={source} onChange={(e) => setSource(e.target.value)} />
+        <Button onClick={() => {
+          const n = Number(rate);
+          if (day && Number.isInteger(n)) run(async () => { await money.admin.addRate({ effective_on: day, iqd_per_usd: n, source }); setRate(""); setSource(""); });
+        }}>سجّل</Button>
+      </div>
+      {rows.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm">
+          {rows.slice(0, 10).map((r) => (
+            <li key={r.id}>{r.effective_on} · {r.iqd_per_usd.toLocaleString("en-US")} د.ع{r.source && ` · ${r.source}`} · {r.created_by}</li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

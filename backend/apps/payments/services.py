@@ -21,7 +21,7 @@ from apps.notifications.events import admins, client_users
 from apps.notifications.services import notify
 from apps.projects.models import Assignment, Category, Project, ProjectStatus
 
-from . import ledger
+from . import ledger, priority
 from .ledger import Leg
 from .models import (
     AccountKind,
@@ -109,13 +109,12 @@ def confirm_deposit(d: Deposit, actor, *, amount: int, note: str, request=None) 
     )
     audit("deposit.confirm", actor=actor, target=d, data={"amount": amount}, request=request)
     held = ledger.balance(escrow(project))
-    if project.status == ProjectStatus.AWAITING_DEPOSIT and held >= (project.price_amount or 0):
-        project.published_at = timezone.now()
-        project.save(update_fields=["published_at", "updated_at"])
-        project.transition(ProjectStatus.OPEN, actor=actor, reason="deposit covers the price")
-        body = "المبلغ كامل محجوز، والمشروع انتشر للمبرمجين."
+    needed = priority.required_deposit(project)
+    if project.status == ProjectStatus.AWAITING_DEPOSIT and held >= needed:
+        project = Project.objects.select_for_update().get(pk=project.pk)
+        body = priority.open_funded(project, actor, reason="deposit covers the price")
     else:
-        body = f"المحجوز لحد هسه {held} من {project.price_amount}. يبقى الفرق."
+        body = f"المحجوز لحد هسه {held} من {needed}. يبقى الفرق."
     notify(
         client_users(project),
         "deposit_confirmed",
@@ -363,6 +362,8 @@ def refund(project: Project, actor, *, amount: int, note: str, request=None) -> 
         memo=note,
         actor=actor,
     )
+    if project.priority_queued_at and ledger.balance(escrow(project)) < priority.required_deposit(project):
+        priority.leave_queue(project)
     audit(
         "escrow.refund", actor=actor, target=project, data={"amount": amount, "note": note}, request=request
     )

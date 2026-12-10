@@ -14,6 +14,7 @@ from apps.core.audit import audit
 from apps.core.errors import ApiError
 from apps.core.money import split_price
 from apps.organizations.models import OrganizationMember
+from apps.payments.priority import in_window
 from apps.profiles.api import my_profile
 from apps.profiles.models import ProgrammerProfile
 
@@ -87,6 +88,15 @@ class ProjectCardOut(Schema):
     seats_total: int
     seats_open: int
     published_at: datetime | None
+    priority_until: datetime | None = None
+
+
+class PriorityOut(Schema):
+    requested: bool
+    fee: int | None
+    paid: bool
+    queued_at: datetime | None
+    window_ends_at: datetime | None
 
 
 class ReviewNoteOut(Schema):
@@ -106,6 +116,7 @@ class ProjectDetailOut(ProjectCardOut):
     organization_id: UUID | None = None
     review_notes: list[ReviewNoteOut] = []
     reviewer_name: str | None = None
+    priority: PriorityOut | None = None
 
 
 class ProjectIn(Schema):
@@ -278,6 +289,7 @@ def _card(p: Project, *, hide_org: bool) -> dict:
         "seats_total": getattr(p, "seats_total", 0),
         "seats_open": getattr(p, "seats_open", 0),
         "published_at": p.published_at,
+        "priority_until": p.priority_window_ends_at if in_window(p) else None,
     }
 
 
@@ -328,6 +340,17 @@ def _detail(request, project: Project) -> dict:
         can_manage=manage,
         can_review=review,
         organization_id=project.organization_id if manage else None,
+        priority=(
+            {
+                "requested": project.priority_requested,
+                "fee": project.priority_fee_amount,
+                "paid": project.priority_fee_paid,
+                "queued_at": project.priority_queued_at,
+                "window_ends_at": project.priority_window_ends_at,
+            }
+            if insider and project.category == Category.PAID
+            else None
+        ),
         review_notes=list(project.review_notes.all()) if manage else [],
         reviewer_name=link.reviewer.full_name if (link and insider) else None,
     )

@@ -169,6 +169,11 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE: dict = {
     "engagements-expire": {"task": "apps.hiring.tasks.expire_engagements", "schedule": 60 * 60},
+    "priority-queue": {"task": "apps.payments.tasks.promote_priority_queue", "schedule": 60 * 60},
+    "hire-fees-overdue": {
+        "task": "apps.hiring.tasks.remind_overdue_fees",
+        "schedule": crontab(hour=9, minute=0),
+    },
     "projects-auto-accept": {"task": "apps.progress.tasks.auto_accept", "schedule": 60 * 60},
     "projects-close-warranty": {"task": "apps.progress.tasks.close_warranty", "schedule": 60 * 60},
     "deadlines-scan": {"task": "apps.execution.tasks.scan_deadlines", "schedule": crontab(hour=8, minute=0)},
@@ -201,6 +206,7 @@ ASSESSMENT_RETRY_DAYS = env.int("ASSESSMENT_RETRY_DAYS", default=14)  # after a 
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
 AI_REVIEW_MODEL = env("AI_REVIEW_MODEL", default="claude-sonnet-5-5")
 AI_ASSISTANT_MODEL = env("AI_ASSISTANT_MODEL", default="claude-haiku-5-5")
+AI_PRICING_MODEL = env("AI_PRICING_MODEL", default="claude-haiku-5-5")
 AI_ASSISTANT_DAILY_LIMIT = env.int("AI_ASSISTANT_DAILY_LIMIT", default=30)
 AI_FAKE = env.bool("AI_FAKE", default=False)  # local development only, needs DEBUG
 

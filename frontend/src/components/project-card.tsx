@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PriceBreakdown } from "@/components/price-breakdown";
 import { Badge } from "@/components/ui";
 import type { ProjectCard as Card } from "@/lib/api";
-import { CATEGORY, DIFFICULTY, MODE, PROJECT_STATUS } from "@/lib/projects";
+import { CATEGORY, DIFFICULTY, MODE, PROJECT_STATUS, formatDate } from "@/lib/projects";
 
 export function ProjectCard({ p, href, showStatus = false }: { p: Card; href: string; showStatus?: boolean }) {
   return (
@@ -11,6 +11,7 @@ export function ProjectCard({ p, href, showStatus = false }: { p: Card; href: st
         <Badge tone={p.category === "paid" ? "brand" : "muted"}>{CATEGORY[p.category]}</Badge>
         <Badge tone="muted">{MODE[p.mode]}</Badge>
         <Badge tone="muted">{DIFFICULTY[p.difficulty]}</Badge>
+        {p.priority_until && <Badge tone="brand">⚡ أولوية للأنسب لحد {formatDate(p.priority_until)}</Badge>}
         {showStatus && <Badge tone={p.status === "changes_requested" || p.status === "rejected" ? "danger" : "muted"}>{PROJECT_STATUS[p.status] ?? p.status}</Badge>}
       </div>
       <h2 className="text-lg font-semibold">{p.title}</h2>

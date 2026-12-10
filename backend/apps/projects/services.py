@@ -13,6 +13,7 @@ from apps.core.audit import audit
 from apps.core.errors import ApiError
 from apps.core.money import split_price
 from apps.notifications import events
+from apps.payments import priority
 from apps.profiles.models import Level, ProgrammerProfile, ProgrammerSkill, ProgrammerStatus, SkillSource
 
 from .models import (
@@ -149,7 +150,7 @@ def set_seats(project: Project, specs: list[SeatSpec], actor, request=None) -> l
 def price_floor_problem(project: Project) -> str | None:
     if project.category != Category.PAID:
         return None
-    config = PricingConfig.objects.filter(currency=project.currency).first()
+    config = PricingConfig.current(project.currency)
     if config is None:
         return "الحد الأدنى للأسعار لهالعملة ما محدد بعد بالإعدادات."
     if project.price_amount < config.min_for(project.difficulty):
@@ -235,6 +236,8 @@ def can_apply(profile: ProgrammerProfile, seat: ProjectSeat, *, for_selection: b
             errors.append("level_ceiling")
         if completed_projects(profile) == 0:
             errors.append("needs_one_completed_project")
+        if project.priority_fee_paid and priority.last_was_priority(profile):
+            errors.append("consecutive_priority")
     if project.mode == Mode.TEAM and not (profile.git_assessment_passed or profile.level != Level.BEGINNER):
         errors.append("git_required")
     if project.assignments.filter(programmer=profile).exclude(status=AssignmentStatus.ACTIVE).exists():
@@ -243,6 +246,8 @@ def can_apply(profile: ProgrammerProfile, seat: ProjectSeat, *, for_selection: b
 
     if is_track_only(project, profile):
         errors.append("track_only")
+    if not for_selection and priority.in_window(project) and not priority.in_top_share(profile, seat):
+        errors.append("priority_window")
     if not for_selection:
         live = project.applications.filter(programmer=profile, status__in=LIVE_APPLICATION)
         if live.exists():
@@ -264,6 +269,9 @@ REASON_MESSAGES = {
     "already_applied": "عندك تقديم على هالمشروع.",
     "left_before": "طلعت من هالمشروع قبل؛ ما ترجع إله.",
     "track_only": "هالمشروع ضمن مسار؛ التقديم للمسجلين بالمسار بس.",
+    "consecutive_priority": "آخر مشروع إلك كان أولوية؛ ما تاخذ مشروعين أولوية ورا بعض حتى تبقى الفرصة للكل.",
+    "priority_window": "هالمشروع بأولوية لأنسب 30% أول 48 ساعة؛ ارجعله بعدين.",
+    "priority_newcomer_seat": "مشروع الأولوية التعاوني لازم بيه مقعد لمبرمج عنده مشروع مكتمل واحد أو أقل.",
 }
 
 
@@ -433,6 +441,17 @@ def select(app: Application, actor, request=None) -> Assignment:
             "conflict_of_interest",
             "مشرف المشروع ما يكدر يراجع شغل نفسه أو زميل اشتغل وياه خلال آخر 3 أشهر. بدّل المشرف أو المبرمج.",
         )
+    if project.priority_fee_paid and project.mode == Mode.TEAM and not backup:
+        # Design 8.2: one seat of a priority team project goes to someone with at most one finished project.
+        last_seat = not project.seats.exclude(pk=seat.pk).exclude(status=SeatStatus.FILLED).exists()
+        team = [a.programmer for a in project.assignments.filter(status=AssignmentStatus.ACTIVE)]
+        if last_seat and all(completed_projects(p) > 1 for p in [*team, app.programmer]):
+            raise ApiError(
+                409,
+                "cannot_select",
+                REASON_MESSAGES["priority_newcomer_seat"],
+                {"reasons": ["priority_newcomer_seat"]},
+            )
     now = timezone.now()
     assignment = Assignment.objects.create(
         project=project,

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from django.http import StreamingHttpResponse
@@ -6,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 from pydantic import Field
 
-from apps.accounts.permissions import authenticated
+from apps.accounts.permissions import RoleAuth, authenticated
 from apps.core.errors import ApiError
 from apps.execution import services as execution
 from apps.execution import team
@@ -14,7 +15,7 @@ from apps.execution.models import Milestone, Task
 from apps.projects.models import Project
 
 from . import client as ai
-from . import services
+from . import pricing, services
 from .models import AIPreReview, PreReviewStatus
 
 router = Router(tags=["ai"], auth=authenticated)
@@ -117,6 +118,43 @@ def ai_draft(request, project_id: UUID, payload: DraftIn):
         raise ApiError(403, "forbidden", "المسودة للمشرف وقائد الفريق.")
     milestone = get_object_or_404(Milestone, pk=payload.milestone_id, project=project)
     return services.draft_tasks(project, milestone, request.auth, payload.notes.strip())
+
+
+class PriceHintIn(Schema):
+    currency: Literal["IQD", "USD"]
+    difficulty: Literal["beginner", "intermediate"]
+    mode: Literal["solo", "team"]
+    expected_duration_days: int = Field(ge=1, le=365)
+    seats: int = Field(ge=1, le=10)
+    technologies: list[str] = Field(default=[], max_length=20)
+    title: str = Field(min_length=3, max_length=150)
+    summary: str = Field(default="", max_length=300)
+    description: str = Field(min_length=20, max_length=10000)
+
+
+class PriceHintOut(Schema):
+    currency: str
+    floor: int
+    low: int
+    suggested: int
+    high: int
+    reasoning: str
+
+
+@router.post("/ai/price-suggestion", response=PriceHintOut, auth=RoleAuth("client"))
+def price_suggestion(request, payload: PriceHintIn):
+    return pricing.suggest(
+        request.auth,
+        currency=payload.currency,
+        difficulty=payload.difficulty,
+        mode=payload.mode,
+        days=payload.expected_duration_days,
+        seats=payload.seats,
+        techs=[t[:40] for t in payload.technologies],
+        title=payload.title,
+        summary=payload.summary,
+        description=payload.description,
+    )
 
 
 def _assistant_task(request, task_id: UUID) -> Task:

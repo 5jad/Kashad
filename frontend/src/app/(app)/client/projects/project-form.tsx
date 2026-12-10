@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/app-shell";
 import { PriceBreakdown } from "@/components/price-breakdown";
 import { Button, ErrorText, Field, Input, Textarea } from "@/components/ui";
-import { ApiError, catalog, orgs, type Organization, type ProjectDetail, type ProjectInput, type Technology } from "@/lib/api";
+import { ApiError, catalog, money, orgs, type Organization, type PriceHint, type ProjectDetail, type ProjectInput, type Technology } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { CATEGORY, DIFFICULTY, MODE, fromMinor, splitPrice, toMinor } from "@/lib/projects";
+import { CATEGORY, DIFFICULTY, MODE, formatMoney, fromMinor, splitPrice, toMinor } from "@/lib/projects";
 
 const selectCls = "rounded-lg border border-line bg-bg px-3 py-2.5";
 
@@ -26,6 +26,36 @@ export function ProjectForm({ initial, onSave, submitLabel }: {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [hint, setHint] = useState<PriceHint | null>(null);
+  const [hinting, setHinting] = useState(false);
+  const [hintError, setHintError] = useState<string | null>(null);
+
+  async function suggestPrice() {
+    if (!formRef.current) return;
+    const f = new FormData(formRef.current);
+    setHinting(true);
+    setHintError(null);
+    try {
+      setHint(
+        await money.priceHint({
+          currency,
+          difficulty: String(f.get("difficulty")),
+          mode: String(f.get("mode")),
+          expected_duration_days: Number(f.get("expected_duration_days")),
+          seats: Math.max(initial?.seats.length ?? 0, 1),
+          technologies: selected,
+          title: String(f.get("title")),
+          summary: String(f.get("summary")),
+          description: String(f.get("description")),
+        }),
+      );
+    } catch (err) {
+      setHintError(err instanceof ApiError ? (err.status === 422 && !err.code?.startsWith("ai_") ? "اكتب العنوان والوصف (20 حرف على الأقل) أول." : err.message) : t.genericError);
+    } finally {
+      setHinting(false);
+    }
+  }
 
   useEffect(() => {
     catalog.technologies().then(setTechs);
@@ -79,7 +109,7 @@ export function ProjectForm({ initial, onSave, submitLabel }: {
   const grouped = techs.reduce<Record<string, Technology[]>>((acc, x) => ((acc[x.category] ??= []).push(x), acc), {});
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-5">
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="نوع المشروع">
           <select value={category} onChange={(e) => setCategory(e.target.value as ProjectInput["category"])} className={selectCls} disabled={!!initial}>
@@ -163,6 +193,31 @@ export function ProjectForm({ initial, onSave, submitLabel }: {
             <Field label="السعر الكلي" hint="يظهر للمبرمجين مع تقسيمه كامل. الإدارة تتأكد إنه فوق الحد الأدنى." error={fieldErrors.price_amount}>
               <Input value={priceText} onChange={(e) => setPriceText(e.target.value)} inputMode="decimal" dir="ltr" required />
             </Field>
+            {me.roles.includes("client") && (
+              <div className="flex flex-col gap-2">
+                <div>
+                  <Button type="button" variant="ghost" onClick={suggestPrice} disabled={hinting}>
+                    {hinting ? "يحسب…" : "✨ اقترح سعر عادل"}
+                  </Button>
+                </div>
+                {hintError && <ErrorText>{hintError}</ErrorText>}
+                {hint && (
+                  <div className="rounded-lg border border-line p-3 text-sm" data-testid="price-hint">
+                    <p>
+                      المدى المعقول: {formatMoney(hint.low, hint.currency)} – {formatMoney(hint.high, hint.currency)}
+                      <span className="text-muted"> (الحد الأدنى {formatMoney(hint.floor, hint.currency)})</span>
+                    </p>
+                    <p className="mt-1 text-muted">{hint.reasoning}</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Button type="button" onClick={() => setPriceText(fromMinor(hint.suggested, hint.currency))}>
+                        استخدم {formatMoney(hint.suggested, hint.currency)}
+                      </Button>
+                      <span className="text-xs text-muted">اقتراح آلي؛ القرار إلكم.</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="rounded-lg bg-surface p-4">
             {preview ? <PriceBreakdown price={preview} /> : <p className="text-sm text-muted">اكتب السعر حتى تشوف التقسيم.</p>}

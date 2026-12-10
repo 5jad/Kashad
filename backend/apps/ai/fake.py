@@ -99,10 +99,21 @@ class _Stream:
         return _message(ANSWER, self.model)
 
 
+PRICE = {
+    "low": 1200000,
+    "suggested": 1500000,
+    "high": 2000000,
+    "reasoning": "مشروع بمقعدين ومدة شهر تقريباً. السعر يغطي شغل مبتدئين بإشراف، ويبقى معقول لسوق العراق.",
+}
+
+
 class FakeClient:
     def __init__(self):
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
-        self.messages = SimpleNamespace(stream=lambda **kw: _Stream(kw["model"]))
+        self.messages = SimpleNamespace(
+            stream=lambda **kw: _Stream(kw["model"]),
+            create=lambda **kw: _message(json.dumps(PRICE, ensure_ascii=False), kw["model"]),
+        )
 
     def _create(self, **kw):
         props = kw["output_config"]["format"]["schema"]["properties"]

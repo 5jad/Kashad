@@ -266,6 +266,7 @@ export type ProjectCard = {
   seats_total: number;
   seats_open: number;
   published_at: string | null;
+  priority_until?: string | null;
 };
 export type ProjectDetail = ProjectCard & {
   description: string;
@@ -978,6 +979,13 @@ export type Movement = { kind: string; kind_label: string; amount: number; memo:
 export type Escrow = {
   currency: string;
   price: number;
+  required: number;
+  priority_requested: boolean;
+  priority_fee: number | null;
+  priority_fee_offered: number | null;
+  priority_paid: boolean;
+  priority_queued_at: string | null;
+  priority_window_ends_at: string | null;
   held: number;
   deposited: number;
   released: number;
@@ -1006,10 +1014,37 @@ export type PaymentsSummary = {
   unsettled: { project_id: string; title: string; currency: string; escrow: number; pool: number }[];
   pending_deposits: number;
   pending_payouts: number;
+  rate: ExchangeRate | null;
+  revenue_iqd_approx: number | null;
+  queued_priority: number;
 };
+export type ExchangeRate = { id: string; effective_on: string; iqd_per_usd: number; source: string; created_by: string; created_at: string };
+export type PricingRow = {
+  id: string;
+  currency: "IQD" | "USD";
+  effective_from: string;
+  min_price_beginner: number;
+  min_price_intermediate: number;
+  hiring_fee_base: number | null;
+  priority_fee: number | null;
+  current: boolean;
+};
+export type PriceHint = { currency: string; floor: number; low: number; suggested: number; high: number; reasoning: string };
 
 export const money = {
   escrow: (projectId: string) => api<Escrow>(`/projects/${projectId}/escrow`),
+  setPriority: (projectId: string, enabled: boolean) => api<Escrow>(`/projects/${projectId}/priority`, POST({ enabled })),
+  priceHint: (body: {
+    currency: string;
+    difficulty: string;
+    mode: string;
+    expected_duration_days: number;
+    seats: number;
+    technologies: string[];
+    title: string;
+    summary: string;
+    description: string;
+  }) => api<PriceHint>("/ai/price-suggestion", POST(body)),
   deposit: (projectId: string, body: { amount: number; method: PayMethod; reference: string; note: string }) =>
     api<Deposit>(`/projects/${projectId}/deposits`, POST(body)),
   release: (milestoneId: string) => api<{ status: string }>(`/milestones/${milestoneId}/release`, POST()),
@@ -1030,6 +1065,11 @@ export const money = {
       api<Payout>(`/admin/payments/payouts/${id}/decide`, POST({ to, reference, note })),
     refund: (projectId: string, amount: number, note: string) =>
       api<{ held: number }>(`/admin/payments/projects/${projectId}/refund`, POST({ amount, note })),
+    pricing: () => api<PricingRow[]>("/admin/payments/pricing"),
+    addPricing: (body: Omit<PricingRow, "id" | "current" | "effective_from"> & { effective_from?: string }) =>
+      api<PricingRow>("/admin/payments/pricing", POST(body)),
+    rates: () => api<ExchangeRate[]>("/admin/payments/rates"),
+    addRate: (body: { effective_on: string; iqd_per_usd: number; source: string }) => api<ExchangeRate>("/admin/payments/rates", POST(body)),
     settle: (projectId: string) => api<{ held: number; pool: number }>(`/admin/payments/projects/${projectId}/settle`, POST()),
   },
 };

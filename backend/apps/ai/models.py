@@ -10,6 +10,7 @@ class AIKind(models.TextChoices):
     PRE_REVIEW = "pre_review", "مراجعة آلية مسبقة"
     TASK_DRAFT = "task_draft", "مسودة تاسكات"
     ASSISTANT = "assistant", "المساعد التعليمي"
+    PRICE_HINT = "price_hint", "اقتراح سعر"
 
 
 class AIUsage(BaseModel):

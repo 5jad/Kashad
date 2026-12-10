@@ -41,6 +41,9 @@ export const BLOCK_REASON: Record<string, string> = {
   git_required: "التعاوني يحتاج اجتياز تقييم Git.",
   already_applied: "عندك تقديم على هالمشروع.",
   left_before: "طلع من هالمشروع قبل.",
+  track_only: "هالمشروع للمسجلين بالمسار بس.",
+  consecutive_priority: "آخر مشروع إلك كان أولوية؛ ما تاخذ مشروعين أولوية ورا بعض.",
+  priority_window: "أول 48 ساعة للأنسب 30% بس؛ ارجعله بعدين.",
 };
 
 // Amounts are integers in the smallest unit: IQD = dinar, USD = cent.

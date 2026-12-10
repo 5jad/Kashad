@@ -318,7 +318,7 @@ def from_own_track(hire: Hire) -> bool:
 
 def hiring_fee(hire: Hire, currency: str) -> dict:
     """Design 8.7, in integer minor units."""
-    cfg = PricingConfig.objects.filter(currency=currency).first()
+    cfg = PricingConfig.current(currency)
     if cfg is None or not cfg.hiring_fee_base:
         raise ApiError(409, "hiring_fee_unset", "رسم التوظيف لهالعملة ما انضبط بعد؛ تواصلوا ويا الإدارة.")
     base = cfg.hiring_fee_base * LEVEL_MULTIPLIER[hire.level_at_hire] // 100
@@ -468,3 +468,35 @@ def admin_set(hire: Hire, to: str, actor, note: str, request=None) -> Hire:
     hire.transition(to, actor=actor, reason=note)
     audit("hire.admin_status", actor=actor, target=hire, data={"to": to}, request=request)
     return hire
+
+
+REMIND_EVERY = timedelta(days=7)
+
+
+def remind_overdue_fees() -> int:
+    """Daily: a hiring fee past its due date reminds the organization and the admins, at most once a week."""
+    now = timezone.now()
+    overdue = Hire.objects.filter(status=HireStatus.FEE_DUE, fee_due_at__lt=now.date()).filter(
+        Q(fee_reminded_at__isnull=True) | Q(fee_reminded_at__lt=now - REMIND_EVERY)
+    )
+    sent = 0
+    for hire in overdue.select_related("organization"):
+        days = (now.date() - hire.fee_due_at).days
+        notify(
+            org_users(hire.organization),
+            "hire_fee_overdue",
+            "رسم توظيف متأخر",
+            f"رسم توظيف «{hire.role_title}» ({hire.fee_amount} {hire.currency}) متأخر {days} يوم. "
+            "حولوه وراسلونا بالوصل حتى تبقى ضمانة الاستبدال سارية.",
+            "/org/talent",
+        )
+        notify(
+            admins(),
+            "hire_fee_overdue",
+            f"رسم متأخر: {hire.organization.name}",
+            f"{hire.fee_amount} {hire.currency}، متأخر {days} يوم.",
+            "/admin/talent",
+        )
+        Hire.objects.filter(pk=hire.pk).update(fee_reminded_at=now)
+        sent += 1
+    return sent

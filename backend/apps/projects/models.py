@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.catalog.models import Technology
 from apps.core.models import BaseModel
@@ -63,13 +64,32 @@ LEVEL_RANK = {Level.BEGINNER: 0, Level.EXPERIENCED: 1, Level.TRUSTED: 2}
 
 
 class PricingConfig(BaseModel):
-    """Admin-set minimum prices per currency (smallest unit). Paid projects below it are not approved."""
+    """Admin-set prices per currency (smallest unit). A new row with a later effective_from replaces the
+    old one from that moment; old rows stay for history and for anything priced under them."""
 
-    currency = models.CharField(max_length=3, choices=Currency, unique=True)
+    currency = models.CharField(max_length=3, choices=Currency)
+    effective_from = models.DateTimeField(default=timezone.now, db_index=True)
     min_price_beginner = models.BigIntegerField()
     min_price_intermediate = models.BigIntegerField()
     # Base fee for one hire of a beginner (design 8.7). Empty = not priced yet: hires wait for it.
     hiring_fee_base = models.BigIntegerField(null=True, blank=True)
+    # Paid by a client for a 48-hour window reserved to the best-matched programmers. Empty = not offered.
+    priority_fee = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["currency", "-effective_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["currency", "effective_from"], name="pricing_currency_from_unique"
+            )
+        ]
+
+    @classmethod
+    def current(cls, currency: str, at=None) -> "PricingConfig | None":
+        at = at or timezone.now()
+        return (
+            cls.objects.filter(currency=currency, effective_from__lte=at).order_by("-effective_from").first()
+        )
 
     def min_for(self, difficulty: str) -> int:
         if difficulty == Difficulty.INTERMEDIATE:
@@ -77,7 +97,7 @@ class PricingConfig(BaseModel):
         return self.min_price_beginner
 
     def __str__(self) -> str:
-        return self.currency
+        return f"{self.currency} from {self.effective_from:%Y-%m-%d}"
 
 
 class Project(StateMachineMixin, BaseModel):
@@ -98,6 +118,14 @@ class Project(StateMachineMixin, BaseModel):
     expected_duration_days = models.PositiveSmallIntegerField()
     price_amount = models.BigIntegerField(null=True, blank=True)
     currency = models.CharField(max_length=3, choices=Currency, blank=True)
+    # Priority (design 5.4, 8.2): the client pays a fee for a 48h window reserved to the top 30%.
+    priority_requested = models.BooleanField(default=False)
+    priority_fee_amount = models.BigIntegerField(null=True, blank=True)  # fixed when requested
+    priority_fee_paid = models.BooleanField(default=False)
+    priority_queued_at = models.DateTimeField(
+        null=True, blank=True
+    )  # paid, waiting for room under the 30% cap
+    priority_window_ends_at = models.DateTimeField(null=True, blank=True)
     confidential = models.BooleanField(default=False)
     disclaimer_text = models.TextField(blank=True)
     github_repo = models.CharField(max_length=140, blank=True)  # "owner/name"

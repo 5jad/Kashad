@@ -87,6 +87,7 @@ class TxKind(models.TextChoices):
     REFUND = "refund", "استرجاع"
     PAYOUT = "payout", "سحب"
     HIRING_FEE = "hiring_fee", "رسم توظيف"
+    PRIORITY_FEE = "priority_fee", "رسم أولوية"
 
 
 class LedgerTransaction(BaseModel):
@@ -208,3 +209,15 @@ class ReleaseShare(BaseModel):
     base_amount = models.BigIntegerField()  # before the quality factor
     quality_factor = models.FloatField()
     amount = models.BigIntegerField()
+
+
+class ExchangeRate(BaseModel):
+    """IQD per one USD, for reports only. Money is never converted between currencies (design 4.1)."""
+
+    effective_on = models.DateField(unique=True)
+    iqd_per_usd = models.PositiveIntegerField()
+    source = models.CharField(max_length=120, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-effective_on"]

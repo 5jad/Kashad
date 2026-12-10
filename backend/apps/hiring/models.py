@@ -111,6 +111,7 @@ class Hire(StateMachineMixin, BaseModel):
     fee_breakdown = models.JSONField(default=dict, blank=True)
     fee_due_at = models.DateField(null=True, blank=True)
     guarantee_ends_at = models.DateField(null=True, blank=True)
+    fee_reminded_at = models.DateTimeField(null=True, blank=True)
     replacement_reason = models.TextField(max_length=3000, blank=True)
     admin_note = models.CharField(max_length=1000, blank=True)
 
