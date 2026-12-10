@@ -6,3 +6,7 @@ infra/.env
 
 # Business documents stay local while the repository is public
 docs/private/
+
+# Redis local dumps
+dump.rdb
+*.rdb
