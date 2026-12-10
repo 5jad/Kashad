@@ -12,6 +12,7 @@ const REQUIREMENT: Record<string, string> = {
   projects: "مشاريع مكتملة",
   team_projects: "مشاريع فريق",
   avg: "معدل تقييم المشرف",
+  disputes_lost: "نزاعات خسرها فريقك (لازم صفر)",
 };
 const KIND: Record<string, string> = {
   project: "إكمال مشروع",
@@ -64,7 +65,7 @@ export function MyProgress() {
             <ul className="mt-3 flex flex-col gap-3">
               {p.requirements.map((r) => {
                 const have = r.have ?? 0;
-                const pct = Math.min(100, (have / r.needed) * 100);
+                const pct = r.key === "disputes_lost" ? (r.met ? 100 : 0) : Math.min(100, (have / r.needed) * 100);
                 return (
                   <li key={r.key} className="text-sm">
                     <div className="flex justify-between">

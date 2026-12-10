@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useMe } from "@/components/app-shell";
 import { ClosingPanel } from "@/components/closing-panel";
+import { DisputeBox } from "@/components/open-dispute";
 import { ProjectChat } from "@/components/project-chat";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
 import { ApiError, work, type Activity, type WorkMilestone, type Workspace } from "@/lib/api";
@@ -86,6 +87,8 @@ export function WorkspaceView({ id }: { id: string }) {
       {supervisor && ws.can_deliver && <Deliver projectId={ws.id} onDone={setWs} />}
 
       <ProjectChat projectId={ws.id} status={ws.status} myId={me.id} />
+
+      <DisputeBox projectId={ws.id} status={ws.status} role={ws.my_role} />
 
       {ws.my_role !== "client" && (
         <Card>

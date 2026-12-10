@@ -117,12 +117,12 @@ class Project(StateMachineMixin, BaseModel):
         "open": {"selecting", "cancelled"},
         "selecting": {"in_progress", "open", "cancelled"},
         "in_progress": {"final_review", "at_risk", "disputed", "cancelled"},
-        "at_risk": {"in_progress", "cancelled"},
-        "final_review": {"in_progress", "delivered"},
+        "at_risk": {"in_progress", "disputed", "cancelled"},
+        "final_review": {"in_progress", "delivered", "disputed"},
         "delivered": {"rated", "disputed"},
         "rated": {"warranty"},
-        "warranty": {"closed"},
-        "disputed": {"in_progress", "delivered", "cancelled"},
+        "warranty": {"closed", "disputed"},
+        "disputed": {"in_progress", "delivered", "warranty", "cancelled"},
     }
 
     class Meta:

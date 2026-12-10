@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.core.audit import audit
 from apps.core.errors import ApiError
+from apps.disputes.services import disputes_lost_by
 from apps.execution.models import Review, ReviewTarget, Task, TaskStatus
 from apps.profiles.models import Level, ProgrammerProfile
 from apps.projects.models import Assignment, AssignmentStatus, Category, Mode, Origin, Project, ProjectStatus
@@ -21,8 +22,9 @@ FIRST_PASS_BONUS = 1.20
 
 LEVEL_RULES = {
     Level.EXPERIENCED: {"points": 300, "projects": 2, "avg": 3.5},
-    Level.TRUSTED: {"points": 1000, "projects": 5, "team_projects": 1, "avg": 4.0},
+    Level.TRUSTED: {"points": 1000, "projects": 5, "team_projects": 1, "avg": 4.0, "disputes_lost": 0},
 }
+AT_MOST = {"disputes_lost"}  # requirements that are a ceiling, not a floor
 NEXT_LEVEL = {Level.BEGINNER: Level.EXPERIENCED, Level.EXPERIENCED: Level.TRUSTED}
 
 
@@ -196,6 +198,7 @@ def level_stats(profile: ProgrammerProfile) -> dict:
         "projects": done.count(),
         "team_projects": done.filter(project__mode=Mode.TEAM).count(),
         "avg": round(avg, 2) if avg is not None else None,
+        "disputes_lost": disputes_lost_by(profile),
     }
 
 
@@ -204,7 +207,13 @@ def requirements_for(level: str, stats: dict) -> list[dict]:
     out = []
     for key, needed in rules.items():
         have = stats.get(key)
-        out.append({"key": key, "needed": needed, "have": have, "met": have is not None and have >= needed})
+        if have is None:
+            met = False
+        elif key in AT_MOST:
+            met = have <= needed
+        else:
+            met = have >= needed
+        out.append({"key": key, "needed": needed, "have": have, "met": met})
     return out
 
 

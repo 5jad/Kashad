@@ -33,6 +33,8 @@ INSTALLED_APPS = [
     "apps.execution",
     "apps.progress",
     "apps.notifications",
+    "apps.quality",
+    "apps.disputes",
 ]
 
 MIDDLEWARE = [
@@ -165,6 +167,10 @@ CELERY_BEAT_SCHEDULE: dict = {
     "projects-auto-accept": {"task": "apps.progress.tasks.auto_accept", "schedule": 60 * 60},
     "projects-close-warranty": {"task": "apps.progress.tasks.close_warranty", "schedule": 60 * 60},
     "deadlines-scan": {"task": "apps.execution.tasks.scan_deadlines", "schedule": crontab(hour=8, minute=0)},
+    "metrics-snapshot": {
+        "task": "apps.quality.tasks.snapshot_metrics",
+        "schedule": crontab(hour=23, minute=50),
+    },
     "notifications-digest": {
         "task": "apps.notifications.tasks.daily_digest",
         "schedule": crontab(hour=18, minute=0),
@@ -210,3 +216,6 @@ PASSWORD_RESET_TIMEOUT = 60 * 60 * 2
 # Late projects (deadlines.scan)
 AT_RISK_DAYS_LATE = env.int("AT_RISK_DAYS_LATE", default=3)
 AT_RISK_DAYS_SILENT = env.int("AT_RISK_DAYS_SILENT", default=5)
+# Reviewer quality (design §8.5)
+REVIEWER_QUALITY_MIN = env.float("REVIEWER_QUALITY_MIN", default=70)
+REVIEWER_QUALITY_RECOVER = env.float("REVIEWER_QUALITY_RECOVER", default=75)

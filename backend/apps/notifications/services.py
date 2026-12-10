@@ -18,6 +18,9 @@ EMAIL_NOW = {
     "certificate_issued",
     "project_at_risk",
     "project_decision",
+    "dispute_opened",
+    "dispute_resolved",
+    "reviewer_suspended",
 }
 
 

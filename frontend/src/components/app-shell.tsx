@@ -30,7 +30,11 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },
   { href: "/review/queue", label: t.nav.reviewQueue, roles: ["reviewer", "admin"] },
   { href: "/review/projects", label: t.nav.reviewProjects, roles: ["reviewer", "admin"] },
+  { href: "/disputes", label: "النزاعات", roles: [] },
+  { href: "/review/stats", label: "درجة جودتي", roles: ["reviewer"] },
   { href: "/admin/projects", label: t.nav.adminProjects, roles: ["admin"] },
+  { href: "/admin/audits", label: "التدقيق", roles: ["admin"] },
+  { href: "/admin/metrics", label: "المقاييس", roles: ["admin"] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

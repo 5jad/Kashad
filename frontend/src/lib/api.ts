@@ -583,3 +583,100 @@ export const accountEmails = {
 export function wsUrl(path: string): string {
   return `${API_URL.replace(/^http/, "ws")}${path}`;
 }
+
+// ---------- Sprint 6: audits, reviewer quality, disputes, metrics ----------
+
+export type Audit = {
+  id: string;
+  selected_reason: "new_reviewer" | "under_watch" | "random_sample";
+  reviewer_name: string;
+  project_id: string;
+  project_title: string;
+  target_kind: string;
+  target_title: string;
+  task_id: string | null;
+  pr_url: string;
+  review_comments: string;
+  review_rating: number | null;
+  reviewed_at: string;
+  agrees: boolean | null;
+  notes: string;
+  auditor_name: string | null;
+  decided_at: string | null;
+};
+export type ReviewerQuality = {
+  reviewer_id: string;
+  reviewer_name: string;
+  approvals_count: number;
+  audited_count: number;
+  audit_agree_rate: number | null;
+  disputes_lost: number;
+  avg_client_rating: number | null;
+  quality_score: number | null;
+  under_watch: boolean;
+  audit_rate: number;
+};
+export type MyReviewerStats = ReviewerQuality & { threshold: number; recover_at: number; recent_audits: Audit[] };
+
+export type Metrics = {
+  generated_at: string;
+  projects: { total: number; by_status: Record<string, number>; delivered: number; closed: number };
+  clients: { rated_projects: number; positive_rate: number | null; with_delivered_project: number; repeat_rate: number | null };
+  execution: { first_pass_rate: number | null; avg_review_rounds: number; on_time_rate: number | null };
+  programmers: {
+    registered: number;
+    active: number;
+    applied: number;
+    selected: number;
+    certified: number;
+    by_level: Record<string, number>;
+  };
+  reviews: { approvals: number; audited: number; pending_audits: number; sample_rate: number | null; agree_rate: number | null };
+  disputes: { open: number; resolved: number; by_against: Record<string, number> };
+  hire_conversion: number | null;
+};
+
+export const quality = {
+  audits: (done = false) => api<Audit[]>(`/admin/audits${done ? "?done=true" : ""}`),
+  decide: (id: string, agrees: boolean, notes: string) =>
+    api<Audit>(`/admin/audits/${id}`, { method: "POST", body: { agrees, notes } }),
+  reviewers: () => api<ReviewerQuality[]>("/admin/reviewers/quality"),
+  metrics: () => api<{ now: Metrics; history: { day: string; data: Metrics }[] }>("/admin/metrics"),
+  mine: () => api<MyReviewerStats>("/me/reviewer-stats"),
+};
+
+export type DisputeReason = "delay" | "quality" | "rejection" | "reviewer_conflict" | "payment" | "other";
+export type DisputeOutcome = "continue_work" | "accept_delivery" | "back_to_warranty" | "cancel_project";
+export type DisputeAgainst = "programmers" | "client" | "reviewer" | "none";
+export type Dispute = {
+  id: string;
+  project_id: string;
+  project_title: string;
+  reason_kind: DisputeReason;
+  reason_label: string;
+  description: string;
+  opened_by_name: string;
+  arbiter_name: string;
+  status: "open" | "under_review" | "resolved";
+  project_status_before: string;
+  outcome: DisputeOutcome | "";
+  against: DisputeAgainst | "";
+  decision: string;
+  decided_at: string | null;
+  created_at: string;
+};
+export type DisputeDetail = Dispute & {
+  messages: { id: string; author_name: string; body: string; created_at: string; by_arbiter: boolean }[];
+  can_decide: boolean;
+  allowed_outcomes: DisputeOutcome[];
+};
+
+export const disputes = {
+  list: (project?: string) => api<Dispute[]>(`/disputes${project ? `?project=${project}` : ""}`),
+  get: (id: string) => api<DisputeDetail>(`/disputes/${id}`),
+  open: (projectId: string, body: { reason_kind: DisputeReason; description: string }) =>
+    api<DisputeDetail>(`/projects/${projectId}/disputes`, { method: "POST", body }),
+  message: (id: string, body: string) => api<DisputeDetail>(`/disputes/${id}/messages`, { method: "POST", body: { body } }),
+  decide: (id: string, body: { outcome: DisputeOutcome; against: DisputeAgainst; decision: string }) =>
+    api<DisputeDetail>(`/disputes/${id}/decide`, { method: "POST", body }),
+};

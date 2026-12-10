@@ -1,8 +1,10 @@
 """Project rules: seats, admin decisions, application validators (design 8.2), ranking (8.1), selection."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -169,6 +171,10 @@ def decide(
             raise ApiError(422, "seats_required", "حدد مقاعد المشروع قبل الموافقة.")
         if reviewer is None or not reviewer.is_reviewer or not reviewer.is_active:
             raise ApiError(422, "reviewer_required", "اختار مراجع فعّال للمشروع.")
+        from apps.quality.services import can_take_projects
+
+        if not can_take_projects(reviewer):
+            raise ApiError(422, "reviewer_suspended", "هذا المراجع تحت تدقيق كامل وما ينسند إله مشروع جديد.")
         if problem := price_floor_problem(project):
             raise ApiError(422, "price_below_floor", problem)
         ProjectReviewer.objects.update_or_create(
@@ -355,6 +361,33 @@ def reject(app: Application, actor, note: str, request=None) -> Application:
     return app
 
 
+CONFLICT_WINDOW_DAYS = 90
+
+
+def conflict_of_interest(project: Project, programmer: ProgrammerProfile) -> bool:
+    """Design §8.5: a reviewer never reviews their own work or a recent teammate's."""
+    link = getattr(project, "reviewer_link", None)
+    if link is None:
+        return False
+    reviewer = link.reviewer
+    if programmer.user_id == reviewer.pk:
+        return True
+    reviewer_profile = ProgrammerProfile.objects.filter(user=reviewer).first()
+    if reviewer_profile is None:
+        return False
+    since = timezone.now() - timedelta(days=CONFLICT_WINDOW_DAYS)
+    shared = (
+        Assignment.objects.filter(programmer=reviewer_profile)
+        .filter(Q(left_at__isnull=True) | Q(left_at__gte=since))
+        .values("project_id")
+    )
+    return (
+        Assignment.objects.filter(programmer=programmer, project_id__in=shared)
+        .filter(Q(left_at__isnull=True) | Q(left_at__gte=since))
+        .exists()
+    )
+
+
 @transaction.atomic
 def select(app: Application, actor, request=None) -> Assignment:
     seat = ProjectSeat.objects.select_for_update().get(pk=app.seat_id)
@@ -365,6 +398,12 @@ def select(app: Application, actor, request=None) -> Assignment:
     if reasons := can_apply(app.programmer, seat, for_selection=True):
         raise ApiError(
             409, "cannot_select", REASON_MESSAGES.get(reasons[0], "ما ينختار."), {"reasons": reasons}
+        )
+    if conflict_of_interest(project, app.programmer):
+        raise ApiError(
+            409,
+            "conflict_of_interest",
+            "مشرف المشروع ما يكدر يراجع شغل نفسه أو زميل اشتغل وياه خلال آخر 3 أشهر. بدّل المشرف أو المبرمج.",
         )
     now = timezone.now()
     assignment = Assignment.objects.create(

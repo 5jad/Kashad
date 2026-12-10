@@ -94,3 +94,31 @@ export const PRIORITY: Record<string, string> = { high: "عالية", medium: "�
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString("ar-IQ", { dateStyle: "medium" });
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString("ar-IQ", { dateStyle: "medium", timeStyle: "short" });
+
+export const DISPUTE_REASON: Record<string, string> = {
+  delay: "تأخير",
+  quality: "جودة الشغل",
+  rejection: "رفض التسليم",
+  reviewer_conflict: "خلاف ويا المشرف",
+  payment: "الدفع",
+  other: "غير ذلك",
+};
+export const DISPUTE_STATUS: Record<string, string> = { open: "مفتوح", under_review: "قيد النظر", resolved: "محسوم" };
+export const DISPUTE_OUTCOME: Record<string, string> = {
+  continue_work: "يرجع للتنفيذ",
+  accept_delivery: "التسليم مقبول",
+  back_to_warranty: "يرجع لفترة الضمان",
+  cancel_project: "إلغاء المشروع",
+};
+export const DISPUTE_AGAINST: Record<string, string> = {
+  programmers: "الفريق",
+  client: "العميل",
+  reviewer: "المشرف",
+  none: "ما أحد",
+};
+export const AUDIT_REASON: Record<string, string> = {
+  new_reviewer: "مراجع جديد",
+  under_watch: "تحت تدقيق كامل",
+  random_sample: "عينة عشوائية",
+};
+export const percent = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)}%`);
