@@ -369,7 +369,11 @@ def browse(
     tech: str | None = None,
     q: str | None = None,
 ):
-    qs = _qs().filter(status__in=[ProjectStatus.OPEN, ProjectStatus.SELECTING])
+    # A project already underway shows up again while one of its seats is reopened for a backup.
+    qs = _qs().filter(
+        Q(status__in=[ProjectStatus.OPEN, ProjectStatus.SELECTING])
+        | Q(status=ProjectStatus.IN_PROGRESS, seats__status="open")
+    )
     if category:
         qs = qs.filter(category=category)
     if difficulty:

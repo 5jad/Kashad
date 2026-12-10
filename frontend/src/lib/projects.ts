@@ -40,6 +40,7 @@ export const BLOCK_REASON: Record<string, string> = {
   needs_one_completed_project: "كمّل مشروع تدريبي أو مجاني أول.",
   git_required: "التعاوني يحتاج اجتياز تقييم Git.",
   already_applied: "عندك تقديم على هالمشروع.",
+  left_before: "طلع من هالمشروع قبل.",
 };
 
 // Amounts are integers in the smallest unit: IQD = dinar, USD = cent.
@@ -122,3 +123,10 @@ export const AUDIT_REASON: Record<string, string> = {
   random_sample: "عينة عشوائية",
 };
 export const percent = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+
+export const LEAVE_REASON: Record<string, string> = {
+  withdrew: "انسحب",
+  excused: "انسحب بعذر مقبول",
+  inactive: "انقطع عن الشغل",
+  removed: "أُبعد بقرار المشرف",
+};

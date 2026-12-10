@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 
 # Kinds that also go out by email right away. Everything else waits for the daily digest.
 EMAIL_NOW = {
+    "member_left",
     "application_accepted",
     "project_delivered",
     "certificate_issued",

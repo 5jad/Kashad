@@ -6,8 +6,9 @@ import { useMe } from "@/components/app-shell";
 import { ClosingPanel } from "@/components/closing-panel";
 import { DisputeBox } from "@/components/open-dispute";
 import { ProjectChat } from "@/components/project-chat";
+import { TeamPanel } from "@/components/team-panel";
 import { Badge, Button, Card, ErrorText, Field, Input, Textarea } from "@/components/ui";
-import { ApiError, work, type Activity, type WorkMilestone, type Workspace } from "@/lib/api";
+import { ApiError, work, type Activity, type WorkMilestone, type WorkTask, type Workspace } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { MILESTONE_STATUS, PRIORITY, PROJECT_STATUS, TASK_STATUS, formatDate, formatDateTime } from "@/lib/projects";
 
@@ -19,6 +20,7 @@ export function WorkspaceView({ id }: { id: string }) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [feed, setFeed] = useState<Activity[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<"milestones" | "board">("milestones");
 
   const apply = useCallback(([w, a]: readonly [Workspace, Activity[]]) => {
     setWs(w);
@@ -79,9 +81,39 @@ export function WorkspaceView({ id }: { id: string }) {
         </Card>
       )}
 
-      {ws.milestones.map((m) => (
-        <MilestoneCard key={m.id} m={m} ws={ws} supervisor={supervisor && working} onChange={reload} />
-      ))}
+      {ws.my_role !== "client" && <TeamPanel projectId={ws.id} onChange={reload} />}
+
+      {allTasks.length > 0 && (
+        <div className="flex gap-2" role="tablist" aria-label="عرض التاسكات">
+          {(["milestones", "board"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`rounded-full border px-4 py-1.5 text-sm ${view === v ? "border-brand text-brand" : "border-line text-muted hover:text-text"}`}
+            >
+              {v === "milestones" ? "المراحل" : "لوحة التاسكات"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {view === "board" && allTasks.length > 0 ? (
+        <TaskBoard ws={ws} tasks={allTasks} working={working} onChange={reload} />
+      ) : (
+        ws.milestones.map((m) => (
+          <MilestoneCard
+            key={m.id}
+            m={m}
+            ws={ws}
+            supervisor={supervisor && working}
+            canAdd={ws.can_plan && working}
+            onChange={reload}
+          />
+        ))
+      )}
 
       {supervisor && working && <AddMilestone projectId={ws.id} isPaid={ws.category === "paid"} onDone={reload} />}
       {supervisor && ws.can_deliver && <Deliver projectId={ws.id} onDone={setWs} />}
@@ -158,10 +190,11 @@ function RepoLine({ ws, onChange }: { ws: Workspace; onChange: (w: Workspace) =>
   );
 }
 
-function MilestoneCard({ m, ws, supervisor, onChange }: {
+function MilestoneCard({ m, ws, supervisor, canAdd, onChange }: {
   m: WorkMilestone;
   ws: Workspace;
   supervisor: boolean;
+  canAdd: boolean;
   onChange: () => Promise<unknown>;
 }) {
   const [adding, setAdding] = useState(false);
@@ -210,10 +243,10 @@ function MilestoneCard({ m, ws, supervisor, onChange }: {
         {m.tasks.length === 0 && <li className="text-sm text-muted">ماكو تاسكات بعد.</li>}
       </ul>
 
-      {supervisor && !closed && (
+      {canAdd && !closed && (
         <div className="mt-4">
           {adding ? (
-            <AddTask projectId={ws.id} milestoneId={m.id} onDone={async () => { setAdding(false); await onChange(); }} onCancel={() => setAdding(false)} />
+            <AddTask ws={ws} milestoneId={m.id} onDone={async () => { setAdding(false); await onChange(); }} onCancel={() => setAdding(false)} />
           ) : (
             <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>إضافة تاسك</Button>
           )}
@@ -236,13 +269,14 @@ function MilestoneCard({ m, ws, supervisor, onChange }: {
   );
 }
 
-function AddTask({ projectId, milestoneId, onDone, onCancel }: {
-  projectId: string;
+function AddTask({ ws, milestoneId, onDone, onCancel }: {
+  ws: Workspace;
   milestoneId: string;
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const supervisor = ws.my_role === "reviewer" || ws.my_role === "admin";
   return (
     <form
       className="grid gap-3 rounded-lg border border-line p-4 md:grid-cols-3"
@@ -251,13 +285,14 @@ function AddTask({ projectId, milestoneId, onDone, onCancel }: {
         const f = new FormData(e.currentTarget);
         setError(null);
         try {
-          await work.addTask(projectId, {
+          await work.addTask(ws.id, {
             milestone_id: milestoneId,
             title: String(f.get("title")),
             description: String(f.get("description")),
             priority: String(f.get("priority")),
-            weight: Number(f.get("weight")),
+            ...(supervisor ? { weight: Number(f.get("weight")) } : {}),
             due_date: String(f.get("due_date")) || null,
+            assignee_ids: f.getAll("assignee").map(String),
           });
           await onDone();
         } catch (err) {
@@ -276,12 +311,28 @@ function AddTask({ projectId, milestoneId, onDone, onCancel }: {
           {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </Field>
-      <Field label="الحجم">
-        <select name="weight" defaultValue="1" className="rounded-lg border border-line bg-bg px-3 py-2">
-          <option value="1">صغير</option><option value="2">متوسط</option><option value="3">كبير</option>
-        </select>
-      </Field>
+      {supervisor ? (
+        <Field label="الحجم (الوزن)" hint="يحدد حصة المكلّف من النقاط.">
+          <select name="weight" defaultValue="1" className="rounded-lg border border-line bg-bg px-3 py-2">
+            <option value="1">صغير</option><option value="2">متوسط</option><option value="3">كبير</option>
+          </select>
+        </Field>
+      ) : (
+        <p className="self-end text-xs text-muted">الحجم (الوزن) يحدده المشرف.</p>
+      )}
       <Field label="الموعد (اختياري)"><Input name="due_date" type="date" dir="ltr" /></Field>
+      {ws.team.length > 1 && (
+        <fieldset className="md:col-span-3">
+          <legend className="text-sm">المكلّفين (فارغ = يبقى على اللوحة لأي واحد ياخذه)</legend>
+          <div className="mt-2 flex flex-wrap gap-4 text-sm">
+            {ws.team.map((p) => (
+              <label key={p.id} className="flex items-center gap-2">
+                <input type="checkbox" name="assignee" value={p.id} /> {p.full_name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="flex items-center gap-3 md:col-span-3">
         <Button type="submit">إضافة</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>{t.cancel}</Button>
@@ -396,5 +447,105 @@ function AtRisk({ projectId, supervisor, onDone }: { projectId: string; supervis
         </form>
       )}
     </Card>
+  );
+}
+
+const COLUMNS: WorkTask["status"][] = ["todo", "in_progress", "in_review", "done"];
+const WEIGHT_LABEL: Record<number, string> = { 1: "صغير", 2: "متوسط", 3: "كبير" };
+
+function TaskBoard({ ws, tasks, working, onChange }: {
+  ws: Workspace;
+  tasks: WorkTask[];
+  working: boolean;
+  onChange: () => Promise<unknown>;
+}) {
+  const [filter, setFilter] = useState<"all" | "mine" | "free">("all");
+  const [error, setError] = useState<string | null>(null);
+  const me = ws.my_programmer_id;
+  const shown = tasks.filter((x) =>
+    filter === "mine" ? x.assignees.some((a) => a.id === me) : filter === "free" ? x.assignees.length === 0 : true,
+  );
+  const filters = [
+    ["all", "الكل"],
+    ...(me ? [["mine", "تاسكاتي"]] : []),
+    ["free", "بدون مكلّف"],
+  ] as const;
+
+  async function act(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      await onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.genericError);
+    }
+  }
+
+  return (
+    <section aria-label="لوحة التاسكات" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {filters.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={filter === k}
+            onClick={() => setFilter(k as typeof filter)}
+            className={`rounded-full border px-3 py-1 ${filter === k ? "border-brand text-brand" : "border-line text-muted hover:text-text"}`}
+          >
+            {label}
+          </button>
+        ))}
+        <ErrorText>{error}</ErrorText>
+      </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        {COLUMNS.map((col) => {
+          const items = shown.filter((x) => x.status === col);
+          return (
+            <div key={col} className="rounded-2xl border border-line bg-surface/50 p-3">
+              <h3 className="flex items-center justify-between text-sm font-semibold">
+                {TASK_STATUS[col]} <span className="text-muted tabular-nums">{items.length}</span>
+              </h3>
+              <ul className="mt-3 flex flex-col gap-2">
+                {items.map((task) => (
+                  <li key={task.id} className="rounded-xl border border-line bg-bg p-3 text-sm">
+                    <Link href={`/tasks/${task.id}`} className="hover:text-brand">
+                      <span className="text-muted">#{task.number}</span> {task.title}
+                    </Link>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <span>{WEIGHT_LABEL[task.weight]}</span>
+                      {task.priority === "high" && <Badge tone="danger">{PRIORITY.high}</Badge>}
+                      {task.due_date && <span>· {formatDate(task.due_date)}</span>}
+                    </div>
+                    {ws.can_plan && working && task.status !== "done" ? (
+                      <select
+                        aria-label={`المكلّف بالتاسك #${task.number}`}
+                        className="mt-2 w-full rounded-lg border border-line bg-bg px-2 py-1 text-xs"
+                        value={task.assignees.length === 1 ? task.assignees[0].id : task.assignees.length ? "many" : ""}
+                        onChange={(e) =>
+                          e.target.value !== "many" &&
+                          act(() => work.updateTask(task.id, { assignee_ids: e.target.value ? [e.target.value] : [] }))
+                        }
+                      >
+                        <option value="">بدون مكلّف</option>
+                        {task.assignees.length > 1 && <option value="many">{task.assignees.map((a) => a.full_name).join("، ")}</option>}
+                        {ws.team.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                      </select>
+                    ) : (
+                      <p className="mt-2 text-xs">{task.assignees.map((a) => a.full_name).join("، ") || <span className="text-muted">بدون مكلّف</span>}</p>
+                    )}
+                    {me && working && task.status === "todo" && task.assignees.length === 0 && (
+                      <Button variant="ghost" className="mt-2 w-full px-2 py-1 text-xs" onClick={() => act(() => work.claim(task.id))}>
+                        آخذه
+                      </Button>
+                    )}
+                  </li>
+                ))}
+                {items.length === 0 && <li className="text-xs text-muted">—</li>}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

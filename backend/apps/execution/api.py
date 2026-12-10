@@ -10,9 +10,9 @@ from pydantic import Field
 
 from apps.accounts.permissions import RoleAuth, authenticated
 from apps.core.errors import ApiError
-from apps.projects.models import Project
+from apps.projects.models import Assignment, LeaveReason, Project, ProjectSeat
 
-from . import github, services, webhooks
+from . import github, services, team, webhooks
 from .models import Milestone, Task, TaskComment
 
 router = Router(tags=["execution"], auth=authenticated)
@@ -63,6 +63,10 @@ class WorkspaceOut(Schema):
     status: str
     category: str
     my_role: str
+    mode: str
+    is_lead: bool
+    can_plan: bool
+    my_programmer_id: UUID | None
     github_repo: str
     github_enabled: bool
     reviewer_name: str | None
@@ -136,6 +140,8 @@ class TaskUpdateIn(Schema):
     priority: Literal["high", "medium", "low"] | None = None
     weight: Literal[1, 2, 3] | None = None
     due_date: date | None = None
+    # planners (supervisor, admin, team lead)
+    assignee_ids: list[UUID] | None = Field(default=None, max_length=5)
 
 
 class SubmitIn(Schema):
@@ -208,7 +214,7 @@ def _project(request, project_id: UUID) -> tuple[Project, str]:
     return project, role
 
 
-def _workspace(project: Project, role: str) -> dict:
+def _workspace(project: Project, role: str, user=None) -> dict:
     tasks_qs = Task.objects.prefetch_related("assignees__user")
     milestones = project.milestones.prefetch_related(Prefetch("tasks", queryset=tasks_qs))
     link = getattr(project, "reviewer_link", None)
@@ -219,6 +225,12 @@ def _workspace(project: Project, role: str) -> dict:
         "status": project.status,
         "category": project.category,
         "my_role": role,
+        "mode": project.mode,
+        "is_lead": role == "programmer" and team.lead_assignment(user, project) is not None,
+        "can_plan": user is not None and team.can_plan(user, project, role),
+        "my_programmer_id": next(
+            (p.pk for p in services.active_programmers(project) if user and p.user_id == user.pk), None
+        ),
         "github_repo": project.github_repo if role != "client" else "",
         "github_enabled": github.enabled(),
         "reviewer_name": link.reviewer.full_name if link else None,
@@ -286,7 +298,7 @@ def _task_detail(task: Task, role: str, user) -> dict:
 @router.get("/projects/{project_id}/workspace", response=WorkspaceOut)
 def workspace(request, project_id: UUID):
     project, role = _project(request, project_id)
-    return _workspace(project, role)
+    return _workspace(project, role, request.auth)
 
 
 @router.post("/projects/{project_id}/milestones", response={201: MilestoneOut})
@@ -300,8 +312,9 @@ def create_milestone(request, project_id: UUID, payload: MilestoneIn):
 
 @router.post("/projects/{project_id}/tasks", response={201: TaskOut})
 def create_task(request, project_id: UUID, payload: TaskIn):
-    project, _ = _project(request, project_id)
-    services.require_role(request.auth, project, "reviewer", "admin")
+    project, role = _project(request, project_id)
+    if not team.can_plan(request.auth, project, role):
+        raise ApiError(403, "forbidden", "إنشاء التاسكات للمشرف وقائد الفريق.")
     milestone = get_object_or_404(Milestone, pk=payload.milestone_id, project=project)
     data = payload.dict(exclude={"milestone_id", "assignee_ids"})
     task = services.create_task(
@@ -320,20 +333,38 @@ def task_detail(request, task_id: UUID):
 def update_task(request, task_id: UUID, payload: TaskUpdateIn):
     task, role = _task_obj(request, task_id)
     changes = payload.dict(exclude_unset=True)
-    supervisor_fields = {"title", "description", "priority", "weight", "due_date"}
+    # The weight decides each member's share of the points, so only the supervisor sets it.
+    supervisor_fields = {"title", "description", "priority", "weight", "due_date", "assignee_ids"}
+    lead_fields = {"title", "description", "priority", "due_date", "assignee_ids"}
+    allowed: set = set()
     if role in {"reviewer", "admin"}:
         allowed = supervisor_fields | {"github_branch"}
-    elif role == "programmer" and services.is_assignee(request.auth, task):
-        allowed = {"github_branch"}
-    else:
+    elif role == "programmer":
+        if team.lead_assignment(request.auth, task.project) is not None:
+            allowed |= lead_fields
+        if services.is_assignee(request.auth, task):
+            allowed |= {"github_branch"}
+    if not allowed:
         raise ApiError(403, "forbidden", "ما تكدر تعدل هالتاسك.")
     if forbidden := set(changes) - allowed:
         raise ApiError(403, "forbidden", "ما تكدر تعدل هالحقول.", {"fields": sorted(forbidden)})
+    if (ids := changes.pop("assignee_ids", None)) is not None:
+        team.set_assignees(task, request.auth, ids, request=request)
     for field, value in changes.items():
         if field == "github_branch":
             value = (value or "").strip()
         setattr(task, field, value)
     task.save()
+    return _task_detail(task, role, request.auth)
+
+
+@router.post("/tasks/{task_id}/claim", response=TaskDetailOut)
+def claim_task(request, task_id: UUID):
+    task, role = _task_obj(request, task_id)
+    if role != "programmer":
+        raise ApiError(403, "forbidden", "التاسكات لفريق المشروع بس.")
+    team.claim(task, request.auth, request=request)
+    task.refresh_from_db()
     return _task_detail(task, role, request.auth)
 
 
@@ -455,7 +486,7 @@ def review_milestone(request, milestone_id: UUID, payload: ReviewIn):
     services.review_milestone(
         m, request.auth, decision=payload.decision, comments=payload.comments, request=request
     )
-    return _workspace(m.project, role)
+    return _workspace(m.project, role, request.auth)
 
 
 @review_router.post("/projects/{project_id}/deliver", response=WorkspaceOut)
@@ -463,7 +494,7 @@ def deliver(request, project_id: UUID, payload: DeliverIn):
     project, _ = _project(request, project_id)
     role = services.require_role(request.auth, project, "reviewer", "admin")
     services.deliver(project, request.auth, comments=payload.comments, rating=payload.rating, request=request)
-    return _workspace(project, role)
+    return _workspace(project, role, request.auth)
 
 
 @review_router.put("/projects/{project_id}/repo", response=WorkspaceOut)
@@ -473,7 +504,7 @@ def link_repo(request, project_id: UUID, payload: RepoIn):
     role = services.require_role(request.auth, project, "admin")
     project.github_repo = payload.github_repo
     project.save(update_fields=["github_repo", "updated_at"])
-    return _workspace(project, role)
+    return _workspace(project, role, request.auth)
 
 
 # ---------- webhook ----------
@@ -507,4 +538,140 @@ def resume_project(request, project_id: UUID, payload: ResumeIn):
     if project.status != "at_risk":
         raise ApiError(409, "not_at_risk", "المشروع مو متعثر.")
     project.transition("in_progress", actor=request.user, reason=payload.note)
-    return _workspace(project, role)
+    return _workspace(project, role, request.user)
+
+
+# ---------- team ----------
+
+
+class MemberOut(Schema):
+    assignment_id: UUID
+    programmer_id: UUID
+    full_name: str
+    github_username: str
+    seat_id: UUID
+    role_title: str
+    is_lead: bool
+    is_backup: bool
+    status: str
+    leave_reason: str
+    joined_at: datetime
+    seat_weight: int
+    done_weight: float
+    open_weight: float
+    share: float
+    imbalanced: bool
+
+
+class SeatOut(Schema):
+    id: UUID
+    role_title: str
+    is_lead: bool
+    weight_percent: int
+    required_level: str
+    status: str
+
+
+class TeamOut(Schema):
+    mode: str
+    my_role: str
+    is_lead: bool
+    done_weight: float
+    members: list[MemberOut]
+    seats: list[SeatOut]
+    can_withdraw: bool
+
+
+class LeaveIn(Schema):
+    note: str = Field(min_length=10, max_length=1000)
+
+
+class RemoveIn(LeaveIn):
+    reason: Literal["inactive", "removed"]
+
+
+class BackupOut(Schema):
+    application_id: UUID
+    programmer_id: UUID
+    full_name: str
+    level: str
+    slug: str
+    motivation: str
+    score: float
+    breakdown: dict
+    source: Literal["runner_up", "new"]
+    blocked: list[str]
+
+
+def _team_out(project: Project, role: str, user) -> dict:
+    data = team.contribution(project)
+    if role == "client":
+        # The client sees who is on the team, not the internal accounting.
+        for m in data["members"]:
+            m.update(done_weight=0, open_weight=0, share=0, imbalanced=False, leave_reason="")
+        data["members"] = [m for m in data["members"] if m["status"] in {"active", "completed"}]
+    mine = (
+        Assignment.objects.filter(project=project, programmer__user=user, status="active").exists()
+        if role == "programmer"
+        else False
+    )
+    return {
+        **data,
+        "mode": project.mode,
+        "my_role": role,
+        "is_lead": role == "programmer" and team.lead_assignment(user, project) is not None,
+        "seats": list(project.seats.all()),
+        "can_withdraw": mine and project.status in team.LEAVE_STATUSES,
+    }
+
+
+@router.get("/projects/{project_id}/team", response=TeamOut)
+def team_view(request, project_id: UUID):
+    project, role = _project(request, project_id)
+    return _team_out(project, role, request.auth)
+
+
+@router.post("/projects/{project_id}/withdraw", response=TeamOut)
+def withdraw(request, project_id: UUID, payload: LeaveIn):
+    project, role = _project(request, project_id)
+    mine = Assignment.objects.filter(project=project, programmer__user=request.auth, status="active").first()
+    if role != "programmer" or mine is None:
+        raise ApiError(403, "forbidden", "الانسحاب لأعضاء الفريق بس.")
+    team.leave(mine, request.auth, reason=LeaveReason.WITHDREW, note=payload.note, request=request)
+    return _team_out(project, role, request.auth)
+
+
+def _review_assignment(request, assignment_id: UUID) -> tuple[Assignment, str]:
+    a = get_object_or_404(Assignment.objects.select_related("project__reviewer_link"), pk=assignment_id)
+    role = services.require_role(request.auth, a.project, "reviewer", "admin")
+    return a, role
+
+
+@review_router.post("/assignments/{assignment_id}/remove", response=TeamOut)
+def remove_member(request, assignment_id: UUID, payload: RemoveIn):
+    a, role = _review_assignment(request, assignment_id)
+    team.leave(a, request.auth, reason=payload.reason, note=payload.note, request=request)
+    return _team_out(a.project, role, request.auth)
+
+
+@review_router.post("/assignments/{assignment_id}/excuse", response=TeamOut)
+def excuse_member(request, assignment_id: UUID, payload: LeaveIn):
+    a, role = _review_assignment(request, assignment_id)
+    team.excuse(a, request.auth, note=payload.note, request=request)
+    return _team_out(a.project, role, request.auth)
+
+
+def _review_seat(request, seat_id: UUID) -> ProjectSeat:
+    seat = get_object_or_404(ProjectSeat.objects.select_related("project__reviewer_link"), pk=seat_id)
+    services.require_role(request.auth, seat.project, "reviewer", "admin")
+    return seat
+
+
+@review_router.get("/seats/{seat_id}/backups", response=list[BackupOut])
+def seat_backups(request, seat_id: UUID):
+    return team.backups(_review_seat(request, seat_id))
+
+
+@review_router.post("/seats/{seat_id}/reopen", response=SeatOut)
+def reopen_seat(request, seat_id: UUID):
+    return team.reopen_seat(_review_seat(request, seat_id), request.auth, request=request)

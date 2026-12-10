@@ -223,6 +223,13 @@ class AssignmentStatus(models.TextChoices):
     REPLACED = "replaced", "مُستبدل"
 
 
+class LeaveReason(models.TextChoices):
+    WITHDREW = "withdrew", "انسحب"
+    EXCUSED = "excused", "انسحاب بعذر"
+    INACTIVE = "inactive", "انقطع عن الشغل"
+    REMOVED = "removed", "أُبعد بقرار"
+
+
 class Assignment(BaseModel):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="assignments")
     seat = models.ForeignKey(ProjectSeat, on_delete=models.CASCADE, related_name="assignments")
@@ -232,8 +239,11 @@ class Assignment(BaseModel):
     )
     role = models.CharField(max_length=10, choices=[("member", "عضو"), ("lead", "قائد")], default="member")
     status = models.CharField(max_length=10, choices=AssignmentStatus, default=AssignmentStatus.ACTIVE)
+    is_backup = models.BooleanField(default=False)  # joined mid-project to fill a vacant seat
     joined_at = models.DateTimeField(auto_now_add=True)
     left_at = models.DateTimeField(null=True, blank=True)
+    leave_reason = models.CharField(max_length=12, choices=LeaveReason, blank=True)
+    leave_note = models.CharField(max_length=1000, blank=True)
 
     class Meta:
         constraints = [

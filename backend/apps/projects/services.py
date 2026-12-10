@@ -34,6 +34,7 @@ from .models import (
     SeatStatus,
 )
 
+REFILL_STATUSES = {ProjectStatus.IN_PROGRESS, ProjectStatus.AT_RISK}
 MAX_ACTIVE = {Level.BEGINNER: 1, Level.EXPERIENCED: 2, Level.TRUSTED: 2}
 MAX_MEMBER_SEATS = 4
 MIN_SEAT_WEIGHT = 5
@@ -213,9 +214,11 @@ def can_apply(profile: ProgrammerProfile, seat: ProjectSeat, *, for_selection: b
     """Reasons that block this programmer from this seat. Empty list = allowed."""
     project = seat.project
     errors = []
-    if project.status not in {ProjectStatus.OPEN, ProjectStatus.SELECTING}:
+    # A seat reopened mid-project (design: الاحتياط) takes applications while the work goes on.
+    refilling = project.status in REFILL_STATUSES
+    if project.status not in {ProjectStatus.OPEN, ProjectStatus.SELECTING} and not refilling:
         errors.append("project_closed")
-    if seat.status != SeatStatus.OPEN:
+    if seat.status != SeatStatus.OPEN and not (for_selection and seat.status == SeatStatus.VACANT):
         errors.append("seat_taken")
     if profile.status == ProgrammerStatus.ALUMNI and project.category == Category.PAID:
         errors.append("alumni")
@@ -234,6 +237,8 @@ def can_apply(profile: ProgrammerProfile, seat: ProjectSeat, *, for_selection: b
             errors.append("needs_one_completed_project")
     if project.mode == Mode.TEAM and not (profile.git_assessment_passed or profile.level != Level.BEGINNER):
         errors.append("git_required")
+    if project.assignments.filter(programmer=profile).exclude(status=AssignmentStatus.ACTIVE).exists():
+        errors.append("left_before")
     if not for_selection:
         live = project.applications.filter(programmer=profile, status__in=LIVE_APPLICATION)
         if live.exists():
@@ -253,6 +258,7 @@ REASON_MESSAGES = {
     "needs_one_completed_project": "تحتاج تكمل مشروع واحد (تدريبي أو مجاني) قبل المدفوع.",
     "git_required": "المشاريع التعاونية تحتاج اجتياز تقييم Git.",
     "already_applied": "عندك تقديم على هالمشروع.",
+    "left_before": "طلعت من هالمشروع قبل؛ ما ترجع إله.",
 }
 
 
@@ -388,13 +394,30 @@ def conflict_of_interest(project: Project, programmer: ProgrammerProfile) -> boo
     )
 
 
+BACKUP_NOTES = {"seat_filled", "project_full"}
+
+
+def is_backup_candidate(app: Application) -> bool:
+    """A runner-up turned away only because the seat (or project) filled up."""
+    return app.status == ApplicationStatus.REJECTED and app.decision_note in BACKUP_NOTES
+
+
 @transaction.atomic
 def select(app: Application, actor, request=None) -> Assignment:
     seat = ProjectSeat.objects.select_for_update().get(pk=app.seat_id)
     project = Project.objects.select_for_update().get(pk=app.project_id)
     app.refresh_from_db()
-    if app.status not in {ApplicationStatus.SUBMITTED, ApplicationStatus.SHORTLISTED}:
+    backup = project.status in REFILL_STATUSES
+    pending = app.status in {ApplicationStatus.SUBMITTED, ApplicationStatus.SHORTLISTED}
+    if not (pending or (backup and is_backup_candidate(app))):
         raise ApiError(409, "not_pending", "التقديم مو بانتظار القرار.")
+    if backup and seat.status == SeatStatus.FILLED:
+        raise ApiError(409, "seat_taken", "المقعد مشغول.")
+    if (
+        not pending
+        and app.programmer.applications.filter(project=project, status__in=LIVE_APPLICATION).exists()
+    ):
+        raise ApiError(409, "already_applied", "هالمبرمج عنده تقديم ثاني على المشروع؛ اختار ذاك التقديم.")
     if reasons := can_apply(app.programmer, seat, for_selection=True):
         raise ApiError(
             409, "cannot_select", REASON_MESSAGES.get(reasons[0], "ما ينختار."), {"reasons": reasons}
@@ -412,6 +435,7 @@ def select(app: Application, actor, request=None) -> Assignment:
         programmer=app.programmer,
         application=app,
         role="lead" if seat.is_lead else "member",
+        is_backup=backup,
     )
     app.status, app.decided_at, app.decided_by = ApplicationStatus.ACCEPTED, now, actor
     app.save()
@@ -421,6 +445,15 @@ def select(app: Application, actor, request=None) -> Assignment:
     seat.applications.filter(status__in=["submitted", "shortlisted"]).update(
         status=ApplicationStatus.REJECTED, decided_at=now, decided_by=actor, decision_note="seat_filled"
     )
+    if backup:
+        audit(
+            "assignment.backup", actor=actor, target=assignment, data={"seat": str(seat.pk)}, request=request
+        )
+        events.backup_joined(assignment)
+        from apps.execution.team import sync_repo
+
+        sync_repo(project)
+        return assignment
     if project.status == ProjectStatus.OPEN:
         project.transition(ProjectStatus.SELECTING, actor=actor)
     if not project.seats.exclude(status=SeatStatus.FILLED).exists():

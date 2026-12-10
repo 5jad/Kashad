@@ -102,3 +102,59 @@ def milestone_reviewed(m, approved: bool) -> None:
     notify(
         team_users(m.project), "milestone_reviewed", title, "", work_url(m.project), project=str(m.project_id)
     )
+
+
+# ---------- team changes ----------
+
+LEAVE_TEXT = {
+    "withdrew": "انسحب من المشروع",
+    "inactive": "انشال من المقعد لانقطاعه عن الشغل",
+    "removed": "انشال من المقعد بقرار المشرف",
+}
+
+
+def member_left(assignment, penalty: int) -> None:
+    project = assignment.project
+    name = assignment.programmer.user.full_name
+    others = [u for u in team_users(project) if u.pk != assignment.programmer.user_id]
+    seat = assignment.seat.role_title
+    text = LEAVE_TEXT.get(assignment.leave_reason, "طلع من المشروع")
+    notify(
+        [*others, reviewer_user(project)],
+        "member_left",
+        f"{name} {text}",
+        f"مقعد «{seat}» صار شاغر بمشروع «{project.title}». تاسكاته غير المنجزة رجعت للوحة.",
+        work_url(project),
+        project=str(project.pk),
+    )
+    body = f"انخصمت {penalty} نقطة." if penalty else ""
+    notify(
+        [assignment.programmer.user],
+        "member_left",
+        f"طلعت من مشروع «{project.title}»",
+        body,
+        "/me/progress",
+        project=str(project.pk),
+    )
+
+
+def backup_joined(assignment) -> None:
+    project = assignment.project
+    name = assignment.programmer.user.full_name
+    notify(
+        [assignment.programmer.user],
+        "application_accepted",
+        f"انختارت احتياط بمشروع «{project.title}»",
+        f"مقعد «{assignment.seat.role_title}». الشغل ماشي؛ شوف اللوحة والتاسكات المفتوحة.",
+        work_url(project),
+        project=str(project.pk),
+    )
+    others = [u for u in team_users(project) if u.pk != assignment.programmer.user_id]
+    notify(
+        others,
+        "backup_joined",
+        f"{name} انضم للفريق",
+        f"مكان مقعد «{assignment.seat.role_title}».",
+        work_url(project),
+        project=str(project.pk),
+    )

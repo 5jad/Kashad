@@ -401,6 +401,10 @@ export type Workspace = {
   status: string;
   category: string;
   my_role: "programmer" | "reviewer" | "admin" | "client";
+  mode: "solo" | "team";
+  is_lead: boolean;
+  can_plan: boolean;
+  my_programmer_id: string | null;
   github_repo: string;
   github_enabled: boolean;
   reviewer_name: string | null;
@@ -447,11 +451,12 @@ export const work = {
   activity: (id: string) => api<Activity[]>(`/projects/${id}/activity`),
   addMilestone: (id: string, body: { title: string; description: string; due_date: string; amount?: number | null }) =>
     api<WorkMilestone>(`/projects/${id}/milestones`, { method: "POST", body }),
-  addTask: (id: string, body: { milestone_id: string; title: string; description: string; priority: string; weight: number; due_date: string | null }) =>
+  addTask: (id: string, body: { milestone_id: string; title: string; description: string; priority: string; weight?: number; due_date: string | null; assignee_ids?: string[] }) =>
     api<WorkTask>(`/projects/${id}/tasks`, { method: "POST", body }),
   task: (id: string) => api<TaskDetail>(`/tasks/${id}`),
-  updateTask: (id: string, body: Partial<Pick<WorkTask, "github_branch" | "title" | "description" | "priority" | "weight" | "due_date">>) =>
+  updateTask: (id: string, body: Partial<Pick<WorkTask, "github_branch" | "title" | "description" | "priority" | "weight" | "due_date">> & { assignee_ids?: string[] }) =>
     api<TaskDetail>(`/tasks/${id}`, { method: "PATCH", body }),
+  claim: (id: string) => api<TaskDetail>(`/tasks/${id}/claim`, { method: "POST" }),
   start: (id: string) => api<TaskDetail>(`/tasks/${id}/start`, { method: "POST" }),
   submit: (id: string, body: { pr_url: string; note: string }) => api<TaskDetail>(`/tasks/${id}/submit`, { method: "POST", body }),
   comment: (id: string, body: string) => api<TaskDetail["comments"][number]>(`/tasks/${id}/comments`, { method: "POST", body: { body } }),
@@ -464,6 +469,60 @@ export const work = {
     api<Workspace>(`/review/projects/${id}/resume`, { method: "POST", body: { note } }),
   linkRepo: (id: string, github_repo: string) =>
     api<Workspace>(`/review/projects/${id}/repo`, { method: "PUT", body: { github_repo } }),
+};
+
+// ---------- Sprint 7: team projects ----------
+
+export type TeamMember = {
+  assignment_id: string;
+  programmer_id: string;
+  full_name: string;
+  github_username: string;
+  seat_id: string;
+  role_title: string;
+  is_lead: boolean;
+  is_backup: boolean;
+  status: "active" | "completed" | "withdrawn" | "replaced";
+  leave_reason: "" | "withdrew" | "excused" | "inactive" | "removed";
+  joined_at: string;
+  seat_weight: number;
+  done_weight: number;
+  open_weight: number;
+  share: number;
+  imbalanced: boolean;
+};
+export type TeamSeat = { id: string; role_title: string; is_lead: boolean; weight_percent: number; required_level: string; status: "open" | "filled" | "vacant" };
+export type Team = {
+  mode: "solo" | "team";
+  my_role: Workspace["my_role"];
+  is_lead: boolean;
+  done_weight: number;
+  members: TeamMember[];
+  seats: TeamSeat[];
+  can_withdraw: boolean;
+};
+export type Backup = {
+  application_id: string;
+  programmer_id: string;
+  full_name: string;
+  level: string;
+  slug: string;
+  motivation: string;
+  score: number;
+  breakdown: Record<string, number>;
+  source: "runner_up" | "new";
+  blocked: string[];
+};
+
+export const teams = {
+  get: (projectId: string) => api<Team>(`/projects/${projectId}/team`),
+  withdraw: (projectId: string, note: string) => api<Team>(`/projects/${projectId}/withdraw`, { method: "POST", body: { note } }),
+  remove: (assignmentId: string, reason: "inactive" | "removed", note: string) =>
+    api<Team>(`/review/assignments/${assignmentId}/remove`, { method: "POST", body: { reason, note } }),
+  excuse: (assignmentId: string, note: string) =>
+    api<Team>(`/review/assignments/${assignmentId}/excuse`, { method: "POST", body: { note } }),
+  backups: (seatId: string) => api<Backup[]>(`/review/seats/${seatId}/backups`),
+  reopen: (seatId: string) => api<TeamSeat>(`/review/seats/${seatId}/reopen`, { method: "POST" }),
 };
 
 // ---------- Sprint 4: closing, points, levels, certificates ----------

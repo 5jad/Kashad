@@ -138,7 +138,11 @@ def project_points(project: Project, assignment: Assignment) -> dict:
     profile = assignment.programmer
     base = BASE_POINTS[project.difficulty]
 
-    deadline = timezone.localdate(assignment.joined_at) + timedelta(days=project.expected_duration_days)
+    # The clock starts when the project starts, so a backup who joined late inherits the same deadline.
+    started = project.assignments.order_by("joined_at").values_list("joined_at", flat=True).first()
+    deadline = timezone.localdate(started or assignment.joined_at) + timedelta(
+        days=project.expected_duration_days
+    )
     delivered = timezone.localdate(project.delivered_at or timezone.now())
     late = (delivered - deadline).days
     time_f = 1.0 if late <= 0 else 0.8 if late <= 3 else 0.5
