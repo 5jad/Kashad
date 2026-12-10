@@ -8,6 +8,7 @@ export default function Home() {
       <header className="flex items-center justify-between py-6">
         <Logo />
         <nav className="flex items-center gap-4 text-sm">
+          <Link href="/projects" className="text-muted hover:text-text">{t.nav.projects}</Link>
           <Link href="/login" className="text-muted hover:text-text">{t.login}</Link>
           <Link href="/register" className="rounded-lg border border-line px-4 py-2 hover:border-brand hover:text-brand">
             {t.register}

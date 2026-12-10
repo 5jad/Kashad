@@ -1,0 +1,70 @@
+import type { Price } from "./api";
+
+export const CATEGORY: Record<string, string> = { training: "تدريبي", free: "مجاني", paid: "مدفوع" };
+export const MODE: Record<string, string> = { solo: "فردي", team: "تعاوني" };
+export const DIFFICULTY: Record<string, string> = { beginner: "مبتدئ", intermediate: "متوسط" };
+export const PROJECT_STATUS: Record<string, string> = {
+  draft: "مسودة",
+  pending_review: "بانتظار مراجعة الإدارة",
+  changes_requested: "يحتاج تعديل",
+  rejected: "مرفوض",
+  awaiting_deposit: "بانتظار الإيداع",
+  open: "مفتوح للتقديم",
+  selecting: "جاري الاختيار",
+  in_progress: "قيد التنفيذ",
+  cancelled: "ملغي",
+};
+export const APPLICATION_STATUS: Record<string, string> = {
+  submitted: "مُقدّم",
+  shortlisted: "قائمة مختصرة",
+  accepted: "مقبول ✓",
+  rejected: "ما انقبل",
+  withdrawn: "مسحوب",
+};
+export const BLOCK_REASON: Record<string, string> = {
+  project_closed: "المشروع مو مفتوح للتقديم.",
+  seat_taken: "المقعد انشغل.",
+  alumni: "الخريجين ما يقدمون على المدفوع.",
+  inactive_or_waitlisted: "لازم تجتاز تقييم التسجيل أول.",
+  cooldown: "حسابك بفترة انتظار.",
+  active_limit: "وصلت حد المشاريع النشطة لمستواك.",
+  level_too_low: "مستواك أقل من المطلوب.",
+  level_ceiling: "المدفوع لمستواك بالضبط، حتى تبقى فرص للأقل منك.",
+  needs_one_completed_project: "كمّل مشروع تدريبي أو مجاني أول.",
+  git_required: "التعاوني يحتاج اجتياز تقييم Git.",
+  already_applied: "عندك تقديم على هالمشروع.",
+};
+
+// Amounts are integers in the smallest unit: IQD = dinar, USD = cent.
+export function formatMoney(amount: number, currency: string): string {
+  if (currency === "USD") {
+    return `$${(amount / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  }
+  return `${amount.toLocaleString("en-US")} د.ع`;
+}
+
+export function toMinor(value: string, currency: string): number | null {
+  const n = Number(value.replace(/,/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return currency === "USD" ? Math.round(n * 100) : Math.round(n);
+}
+
+export function fromMinor(amount: number | null, currency: string | null): string {
+  if (amount == null) return "";
+  return currency === "USD" ? String(amount / 100) : String(amount);
+}
+
+export function priceRows(p: Price) {
+  return [
+    { label: "للمبرمجين (70%)", value: p.programmers, strong: true },
+    { label: "للمراجع (10%)", value: p.reviewer },
+    { label: "للمنصة (20%)", value: p.platform },
+  ];
+}
+
+/** Same integer split as the backend: remainders stay with the programmers, never the platform. */
+export function splitPrice(total: number, currency: "IQD" | "USD"): Price {
+  const reviewer = Math.floor((total * 10) / 100);
+  const platform = Math.floor((total * 20) / 100);
+  return { currency, total, reviewer, platform, programmers: total - reviewer - platform, quality_pool: 0 };
+}

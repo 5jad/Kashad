@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.profiles",
     "apps.organizations",
     "apps.assessments",
+    "apps.projects",
 ]
 
 MIDDLEWARE = [

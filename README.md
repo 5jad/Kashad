@@ -73,6 +73,17 @@ cd frontend && npm run lint && npm run typecheck && npm run build
 | POST · GET/PATCH | `/organizations` · `/organizations/{id}` | صاحب مشروع · عضو/مالك |
 | GET/POST · DELETE | `/organizations/{id}/members` · `…/members/{user_id}` | عضو · مالك (أو مغادرة ذاتية) |
 | GET · PATCH | `/admin/organizations` · `/admin/organizations/{id}/verification` | إدارة |
+| GET | `/projects?category=&difficulty=&mode=&tech=&q=` | عام: المشاريع المفتوحة |
+| GET | `/projects/{id}` | عام للمنشور، والمسودات لأصحابها والإدارة فقط |
+| GET · POST | `/client/projects` · `/projects` | صاحب مشروع (التدريبي للإدارة فقط) |
+| PATCH · DELETE | `/projects/{id}` | عضو المنظمة: تعديل بالمسودة أو "يحتاج تعديل"، والحذف للمسودة |
+| POST | `/projects/{id}/submit` | عضو المنظمة: إرسال لمراجعة الإدارة |
+| POST · DELETE | `/seats/{id}/applications` · `/applications/{id}` | مبرمج: تقديم (حسب قواعد التقديم) وسحب |
+| GET | `/me/applications` · `/me/assignments` | مبرمج |
+| GET | `/review/projects` · `/review/projects/{id}/applications` | المراجع المعيّن أو الإدارة: المتقدمين مرتبين |
+| POST | `/review/applications/{id}/select` · `…/reject` | المراجع المعيّن أو الإدارة |
+| GET · PUT · POST | `/admin/projects?status=` · `/admin/projects/{id}/seats` · `/admin/projects/{id}/decision` | إدارة |
+| GET | `/admin/reviewers` | إدارة |
 
 **التقييم:** النجاح من 60/100 (`ASSESSMENT_PASS_MARK`)، والإعادة بعد 14 يوم من الرسوب أو انتهاء الوقت (`ASSESSMENT_RETRY_DAYS`). اجتياز تقييم التسجيل يحوّل الحساب إلى نشط، واجتياز Git يفتح المشاريع الجماعية.
 
@@ -81,3 +92,6 @@ cd frontend && npm run lint && npm run typecheck && npm run build
 ## النشر
 
 شوف [`docs/deploy.md`](docs/deploy.md).
+
+**المشاريع:** العميل يكتب مسودة ← يرسلها للمراجعة ← الإدارة تحدد المقاعد وأوزانها وتعيّن مراجع وتوافق (أو تطلب تعديل أو ترفض) ← المشروع ينشر ← المبرمجين يقدمون ← المراجع يشوفهم مرتبين ويختار واحد لكل مقعد ← لما تكتمل المقاعد يصير المشروع قيد التنفيذ.
+السعر يتقسم 70% للمبرمجين (حسب وزن كل مقعد) و10% للمراجع و20% للمنصة، بقسمة صحيحة وبواقي التقريب ما تروح للمنصة. المشروع المدفوع يوقف عند "بانتظار الإيداع" لحد ما تنفتح مرحلة المال. الحد الأدنى للسعر (لكل عملة وصعوبة) يتحدد من لوحة Django Admin بـ `PricingConfig`.

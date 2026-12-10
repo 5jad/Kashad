@@ -208,3 +208,145 @@ export const assessments = {
   grade: (id: string, body: { score: number; feedback: string; skills: { technology: string; score: number }[] }) =>
     api<ReviewAttempt>(`/review/assessments/${id}/grade`, { method: "POST", body }),
 };
+
+// ---------- projects (sprint 2) ----------
+
+export type Tech = { slug: string; name: string };
+export type Price = {
+  currency: "IQD" | "USD";
+  total: number;
+  programmers: number;
+  reviewer: number;
+  platform: number;
+  quality_pool: number;
+};
+export type Seat = {
+  id: string;
+  role_title: string;
+  is_lead: boolean;
+  required_level: string;
+  weight_percent: number;
+  amount: number | null;
+  description: string;
+  status: string;
+  technologies: Tech[];
+  my_application: string | null;
+  blocked_reasons: string[] | null;
+};
+export type ProjectCard = {
+  id: string;
+  title: string;
+  summary: string;
+  category: "training" | "free" | "paid";
+  origin: string;
+  mode: "solo" | "team";
+  difficulty: "beginner" | "intermediate";
+  required_level: string;
+  expected_duration_days: number;
+  status: string;
+  technologies: Tech[];
+  price: Price | null;
+  organization_name: string | null;
+  organization_verified: boolean;
+  seats_total: number;
+  seats_open: number;
+  published_at: string | null;
+};
+export type ProjectDetail = ProjectCard & {
+  description: string;
+  requirements: string;
+  disclaimer_text: string;
+  confidential: boolean;
+  seats: Seat[];
+  can_manage: boolean;
+  can_review: boolean;
+  organization_id: string | null;
+  review_notes: { decision: string; note: string; created_at: string }[];
+  reviewer_name: string | null;
+};
+export type ProjectInput = {
+  organization_id?: string | null;
+  category: "training" | "free" | "paid";
+  title: string;
+  summary: string;
+  description: string;
+  requirements: string;
+  technologies: string[];
+  difficulty: string;
+  required_level: string;
+  mode: string;
+  expected_duration_days: number;
+  price_amount: number | null;
+  currency: "IQD" | "USD" | null;
+  confidential: boolean;
+};
+export type SeatInput = {
+  role_title: string;
+  weight_percent: number;
+  is_lead: boolean;
+  required_level: string;
+  technologies: string[];
+  description: string;
+};
+export type MyApplication = {
+  id: string;
+  status: string;
+  project_id: string;
+  project_title: string;
+  project_status: string;
+  seat_id: string;
+  seat_title: string;
+  motivation: string;
+  created_at: string;
+  decided_at: string | null;
+};
+export type Applicant = {
+  id: string;
+  status: string;
+  seat_id: string;
+  programmer_name: string;
+  programmer_slug: string;
+  programmer_level: string;
+  completed_projects: number;
+  motivation: string;
+  ranking_score: number | null;
+  ranking_breakdown: Record<string, number>;
+  blocked_reasons: string[];
+  created_at: string;
+};
+export type MyAssignment = {
+  id: string;
+  project_id: string;
+  project_title: string;
+  project_status: string;
+  seat_title: string;
+  role: string;
+  status: string;
+  joined_at: string;
+};
+export type Reviewer = { id: string; full_name: string; email: string };
+
+export const projects = {
+  get: (id: string) => api<ProjectDetail>(`/projects/${id}`),
+  mine: () => api<ProjectCard[]>("/client/projects"),
+  create: (body: ProjectInput) => api<ProjectDetail>("/projects", { method: "POST", body }),
+  update: (id: string, body: Partial<ProjectInput>) => api<ProjectDetail>(`/projects/${id}`, { method: "PATCH", body }),
+  remove: (id: string) => api<void>(`/projects/${id}`, { method: "DELETE" }),
+  submit: (id: string) => api<ProjectDetail>(`/projects/${id}/submit`, { method: "POST" }),
+  apply: (seatId: string, body: { motivation: string; accept_nda: boolean }) =>
+    api<MyApplication>(`/seats/${seatId}/applications`, { method: "POST", body }),
+  withdraw: (appId: string) => api<MyApplication>(`/applications/${appId}`, { method: "DELETE" }),
+  myApplications: () => api<MyApplication[]>("/me/applications"),
+  myAssignments: () => api<MyAssignment[]>("/me/assignments"),
+  reviewList: () => api<ProjectCard[]>("/review/projects"),
+  applicants: (id: string) => api<Applicant[]>(`/review/projects/${id}/applications`),
+  select: (appId: string) => api<MyApplication>(`/review/applications/${appId}/select`, { method: "POST" }),
+  reject: (appId: string, note: string) =>
+    api<MyApplication>(`/review/applications/${appId}/reject`, { method: "POST", body: { note } }),
+  adminQueue: (status = "pending_review") => api<ProjectCard[]>(`/admin/projects?status=${status}`),
+  setSeats: (id: string, seats: SeatInput[]) =>
+    api<ProjectDetail>(`/admin/projects/${id}/seats`, { method: "PUT", body: seats }),
+  decide: (id: string, body: { decision: string; note: string; reviewer_id?: string | null }) =>
+    api<ProjectDetail>(`/admin/projects/${id}/decision`, { method: "POST", body }),
+  reviewers: () => api<Reviewer[]>("/admin/reviewers"),
+};

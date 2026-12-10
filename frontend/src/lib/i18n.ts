@@ -28,6 +28,11 @@ export const t = {
     assessment: "التقييم",
     organizations: "منظماتي",
     review: "التصحيح",
+    projects: "المشاريع",
+    myApplications: "تقديماتي",
+    clientProjects: "مشاريعي",
+    reviewProjects: "مشاريع أشرف عليها",
+    adminProjects: "طابور المشاريع",
   },
   levels: { beginner: "مبتدئ", experienced: "متمرس", trusted: "موثوق" } as Record<string, string>,
   programmerStatus: {

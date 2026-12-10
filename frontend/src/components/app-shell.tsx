@@ -20,8 +20,13 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/dashboard", label: t.nav.dashboard, roles: [] },
   { href: "/me/profile", label: t.nav.profile, roles: ["programmer"] },
   { href: "/assessment/entry", label: t.nav.assessment, roles: ["programmer"] },
+  { href: "/projects", label: t.nav.projects, roles: [] },
+  { href: "/me/applications", label: t.nav.myApplications, roles: ["programmer"] },
+  { href: "/client/projects", label: t.nav.clientProjects, roles: ["client"] },
   { href: "/org", label: t.nav.organizations, roles: ["client"] },
   { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },
+  { href: "/review/projects", label: t.nav.reviewProjects, roles: ["reviewer", "admin"] },
+  { href: "/admin/projects", label: t.nav.adminProjects, roles: ["admin"] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

@@ -62,6 +62,9 @@ function ProgrammerSteps() {
             المستوى: <span className="text-brand">{t.levels[p.level]}</span> · النقاط: {p.total_points}
           </p>
         )}
+        {entry.passed && (
+          <div className="mt-5"><ButtonLink href="/projects">تصفح المشاريع المفتوحة</ButtonLink></div>
+        )}
       </Card>
     </div>
   );
@@ -96,7 +99,10 @@ function ClientSummary() {
         ))}
       </ul>
       <p className="mt-4 text-sm text-muted">نشر المشاريع ينفتح بالسبرنت الجاي.</p>
-      <div className="mt-5"><ButtonLink href="/org" variant="ghost">إدارة المنظمات</ButtonLink></div>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <ButtonLink href="/client/projects/new">اطرح مشروع</ButtonLink>
+        <ButtonLink href="/org" variant="ghost">إدارة المنظمات</ButtonLink>
+      </div>
     </Card>
   );
 }

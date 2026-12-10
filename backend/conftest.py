@@ -22,7 +22,11 @@ def client() -> Client:
 @pytest.fixture
 def make_user(db):
     def _make(email="user@example.com", *, roles=("programmer",), password=PASSWORD, **extra) -> User:
-        user = User.objects.create_user(email=email, password=password, full_name="Test User", **extra)
+        # Calling again with the same email returns the same user (handy to "log in again" in tests).
+        if existing := User.objects.filter(email=email).first():
+            return existing
+        extra.setdefault("full_name", "Test User")
+        user = User.objects.create_user(email=email, password=password, **extra)
         for role in roles:
             user.grant_role(role)
         user.save()
