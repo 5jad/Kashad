@@ -25,8 +25,11 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/projects", label: t.nav.projects, roles: [] },
   { href: "/me/applications", label: t.nav.myApplications, roles: ["programmer"] },
   { href: "/me/progress", label: "نقاطي وشهاداتي", roles: ["programmer"] },
+  { href: "/tracks", label: "المسارات", roles: ["programmer"] },
+  { href: "/me/requests", label: "طلبات الشركات", roles: ["programmer"] },
   { href: "/client/projects", label: t.nav.clientProjects, roles: ["client"] },
   { href: "/org", label: t.nav.organizations, roles: ["client"] },
+  { href: "/org/talent", label: "المواهب والتوظيف", roles: ["client"] },
   { href: "/review/assessments", label: t.nav.review, roles: ["reviewer", "admin"] },
   { href: "/review/queue", label: t.nav.reviewQueue, roles: ["reviewer", "admin"] },
   { href: "/review/projects", label: t.nav.reviewProjects, roles: ["reviewer", "admin"] },
@@ -35,6 +38,7 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/admin/projects", label: t.nav.adminProjects, roles: ["admin"] },
   { href: "/admin/audits", label: "التدقيق", roles: ["admin"] },
   { href: "/admin/metrics", label: "المقاييس", roles: ["admin"] },
+  { href: "/admin/talent", label: "المسارات والتوظيف", roles: ["admin"] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -59,6 +63,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!me) return <p className="p-10 text-muted">{t.loading}</p>;
 
   const links = NAV.filter((n) => n.roles.length === 0 || n.roles.some((r) => me.roles.includes(r)));
+  // Highlight only the most specific match, so /org/talent does not also light up /org.
+  const active = links
+    .filter((n) => pathname === n.href || pathname.startsWith(`${n.href}/`))
+    .reduce<string | null>((best, n) => (best && best.length >= n.href.length ? best : n.href), null);
   return (
     <MeContext value={{ me, refresh }}>
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6">
@@ -70,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.href}
                 href={n.href}
                 className={`rounded-lg px-3 py-2 transition ${
-                  pathname.startsWith(n.href) ? "bg-surface text-brand" : "text-muted hover:text-text"
+                  n.href === active ? "bg-surface text-brand" : "text-muted hover:text-text"
                 }`}
               >
                 {n.label}

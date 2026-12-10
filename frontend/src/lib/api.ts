@@ -795,3 +795,162 @@ export const aiApi = {
     }
   },
 };
+
+// ---------- Sprint 9: tracks, skill requests, candidates, hiring ----------
+
+export type LevelKey = "beginner" | "experienced" | "trusted";
+export type SkillRequest = {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  technologies: string[];
+  role_title: string;
+  target_level: LevelKey;
+  expected_hires: number;
+  timeframe_weeks: number;
+  scenarios: string;
+  contact_name: string;
+  status: "submitted" | "approved" | "merged" | "rejected" | "fulfilled" | "closed";
+  admin_note: string;
+  track_id: string | null;
+  track_title: string | null;
+  created_at: string;
+};
+export type TrackProject = { project_id: string; title: string; category: string; status: string; order: number; my_status: string | null };
+export type Track = {
+  id: string;
+  title: string;
+  description: string;
+  technologies: string[];
+  target_level: LevelKey;
+  seats: number;
+  taken: number;
+  waitlist: number;
+  status: "designing" | "enrolling" | "running" | "completed" | "archived";
+  first_look_until: string | null;
+  projects_count: number;
+  my_status: "enrolled" | "waitlisted" | "completed" | "dropped" | null;
+};
+export type TrackDetail = Track & {
+  projects: TrackProject[];
+  my_done: number;
+  blocks: string[];
+  block_messages: string[];
+  requested_by_me: boolean;
+};
+export type AdminTrack = Track & { requests: SkillRequest[]; projects: TrackProject[] };
+export type Candidate = {
+  token: string;
+  label: string;
+  level: LevelKey;
+  score: number;
+  breakdown: Record<string, number>;
+  projects_completed: number;
+  avg_rating: number | null;
+  technologies: string[];
+  track_status: string | null;
+  track_done: number | null;
+  track_total: number | null;
+};
+export type EngagementKind = "interview" | "paid_project" | "job_offer";
+export type Engagement = {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  organization_verified: boolean;
+  candidate_label: string;
+  contact: { full_name: string; email: string; public_slug: string; github_username: string } | null;
+  kind: EngagementKind;
+  track_title: string | null;
+  message: string;
+  status: "sent" | "accepted" | "declined" | "expired" | "withdrawn";
+  expires_at: string;
+  responded_at: string | null;
+  response_note: string;
+  hire_id: string | null;
+  hire_status: string | null;
+  created_at: string;
+};
+export type Hire = {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  programmer_name: string;
+  source: string;
+  track_title: string | null;
+  role_title: string;
+  level_at_hire: LevelKey;
+  start_date: string;
+  status: string;
+  currency: string;
+  base_fee: number | null;
+  discount_percent: number;
+  fee_amount: number | null;
+  fee_breakdown: { hire_number?: number; own_track?: boolean };
+  fee_due_at: string | null;
+  guarantee_ends_at: string | null;
+  replacement_reason: string;
+  admin_note: string;
+  reported_by_programmer: boolean;
+  created_at: string;
+};
+export type SkillRequestIn = {
+  organization_id: string;
+  technologies: string[];
+  role_title: string;
+  target_level: LevelKey;
+  expected_hires: number;
+  timeframe_weeks: number;
+  scenarios: string;
+};
+export type HireIn = { engagement_id: string; start_date: string; role_title: string; currency: "IQD" | "USD" };
+
+const POST = (body: unknown = {}) => ({ method: "POST", body });
+
+export const talent = {
+  tracks: () => api<Track[]>("/tracks"),
+  track: (id: string) => api<TrackDetail>(`/tracks/${id}`),
+  enroll: (id: string) => api<TrackDetail>(`/tracks/${id}/enroll`, POST()),
+  drop: (id: string) => api<TrackDetail>(`/tracks/${id}/drop`, POST()),
+
+  mySkillRequests: () => api<SkillRequest[]>("/me/skill-requests"),
+  requestSkill: (body: SkillRequestIn) => api<SkillRequest>("/skill-requests", POST(body)),
+  trackCandidates: (trackId: string, orgId: string) =>
+    api<Candidate[]>(`/tracks/${trackId}/candidates?organization_id=${orgId}`),
+  search: (orgId: string, tech: string[], level: string) => {
+    const q = new URLSearchParams({ organization_id: orgId });
+    tech.forEach((s) => q.append("tech", s));
+    if (level) q.set("level", level);
+    return api<Candidate[]>(`/candidates?${q}`);
+  },
+
+  engagements: (side: "programmer" | "organization") => api<Engagement[]>(`/me/engagements?side=${side}`),
+  engage: (body: { organization_id: string; candidate: string; kind: EngagementKind; message: string; track_id?: string }) =>
+    api<Engagement>("/engagements", POST(body)),
+  accept: (id: string, note = "") => api<Engagement>(`/engagements/${id}/accept`, POST({ note })),
+  decline: (id: string, note = "") => api<Engagement>(`/engagements/${id}/decline`, POST({ note })),
+  withdraw: (id: string) => api<Engagement>(`/engagements/${id}/withdraw`, POST()),
+
+  hires: (side: "programmer" | "organization") => api<Hire[]>(`/me/hires?side=${side}`),
+  reportHire: (body: HireIn) => api<Hire>("/hires", POST(body)),
+  confirmHire: (id: string) => api<Hire>(`/hires/${id}/confirm`, POST()),
+  disputeHire: (id: string, note: string) => api<Hire>(`/hires/${id}/dispute`, POST({ note })),
+  replacement: (id: string, note: string) => api<Hire>(`/hires/${id}/replacement`, POST({ note })),
+
+  admin: {
+    requests: (status = "") => api<SkillRequest[]>(`/admin/skill-requests${status ? `?status=${status}` : ""}`),
+    decide: (id: string, approve: boolean, note: string) =>
+      api<SkillRequest>(`/admin/skill-requests/${id}/decide`, POST({ approve, note })),
+    tracks: () => api<AdminTrack[]>("/admin/tracks"),
+    createTrack: (body: { title: string; description: string; technologies: string[]; target_level: LevelKey; request_ids: string[] }) =>
+      api<AdminTrack>("/admin/tracks", POST(body)),
+    attach: (id: string, request_ids: string[]) => api<AdminTrack>(`/admin/tracks/${id}/requests`, POST({ request_ids })),
+    addProject: (id: string, project_id: string, order: number) =>
+      api<AdminTrack>(`/admin/tracks/${id}/projects`, POST({ project_id, order })),
+    removeProject: (id: string, projectId: string) =>
+      api<AdminTrack>(`/admin/tracks/${id}/projects/${projectId}`, { method: "DELETE" }),
+    setStatus: (id: string, to: Track["status"]) => api<AdminTrack>(`/admin/tracks/${id}/status`, POST({ to })),
+    hires: () => api<Hire[]>("/admin/hires"),
+    hireStatus: (id: string, to: string, note: string) => api<Hire>(`/admin/hires/${id}/status`, POST({ to, note })),
+  },
+};

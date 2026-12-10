@@ -239,6 +239,10 @@ def can_apply(profile: ProgrammerProfile, seat: ProjectSeat, *, for_selection: b
         errors.append("git_required")
     if project.assignments.filter(programmer=profile).exclude(status=AssignmentStatus.ACTIVE).exists():
         errors.append("left_before")
+    from apps.tracks.services import is_track_only  # tracks depends on projects, not the reverse
+
+    if is_track_only(project, profile):
+        errors.append("track_only")
     if not for_selection:
         live = project.applications.filter(programmer=profile, status__in=LIVE_APPLICATION)
         if live.exists():
@@ -259,6 +263,7 @@ REASON_MESSAGES = {
     "git_required": "المشاريع التعاونية تحتاج اجتياز تقييم Git.",
     "already_applied": "عندك تقديم على هالمشروع.",
     "left_before": "طلعت من هالمشروع قبل؛ ما ترجع إله.",
+    "track_only": "هالمشروع ضمن مسار؛ التقديم للمسجلين بالمسار بس.",
 }
 
 

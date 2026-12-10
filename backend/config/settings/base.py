@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     "apps.quality",
     "apps.disputes",
     "apps.ai",
+    "apps.tracks",
+    "apps.hiring",
 ]
 
 MIDDLEWARE = [
@@ -165,6 +167,7 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE: dict = {
+    "engagements-expire": {"task": "apps.hiring.tasks.expire_engagements", "schedule": 60 * 60},
     "projects-auto-accept": {"task": "apps.progress.tasks.auto_accept", "schedule": 60 * 60},
     "projects-close-warranty": {"task": "apps.progress.tasks.close_warranty", "schedule": 60 * 60},
     "deadlines-scan": {"task": "apps.execution.tasks.scan_deadlines", "schedule": crontab(hour=8, minute=0)},

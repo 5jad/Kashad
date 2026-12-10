@@ -17,6 +17,8 @@ from apps.disputes.api import router as disputes_router
 from apps.execution.api import review_router as execution_review_router
 from apps.execution.api import router as execution_router
 from apps.execution.api import webhook_router as github_webhook_router
+from apps.hiring.api import admin_router as hiring_admin_router
+from apps.hiring.api import router as hiring_router
 from apps.notifications.api import router as notifications_router
 from apps.organizations.api import admin_router as organizations_admin_router
 from apps.organizations.api import router as organizations_router
@@ -28,6 +30,8 @@ from apps.projects.api import review_router as projects_review_router
 from apps.projects.api import router as projects_router
 from apps.quality.api import admin_router as quality_admin_router
 from apps.quality.api import reviewer_router as quality_reviewer_router
+from apps.tracks.api import admin_router as tracks_admin_router
+from apps.tracks.api import router as tracks_router
 
 api = NinjaAPI(
     title="KASHAD API",
@@ -103,8 +107,12 @@ api.add_router("/", certificates_router)
 api.add_router("/", notifications_router)
 api.add_router("/", disputes_router)
 api.add_router("/", ai_router)
+api.add_router("/", tracks_router)
+api.add_router("/", hiring_router)
 api.add_router("/", quality_reviewer_router)
 api.add_router("/admin", quality_admin_router)
 api.add_router("/admin", accounts_admin_router)
 api.add_router("/admin", organizations_admin_router)
 api.add_router("/admin", projects_admin_router)
+api.add_router("/admin", tracks_admin_router)
+api.add_router("/admin", hiring_admin_router)

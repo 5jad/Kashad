@@ -68,6 +68,8 @@ class PricingConfig(BaseModel):
     currency = models.CharField(max_length=3, choices=Currency, unique=True)
     min_price_beginner = models.BigIntegerField()
     min_price_intermediate = models.BigIntegerField()
+    # Base fee for one hire of a beginner (design 8.7). Empty = not priced yet: hires wait for it.
+    hiring_fee_base = models.BigIntegerField(null=True, blank=True)
 
     def min_for(self, difficulty: str) -> int:
         if difficulty == Difficulty.INTERMEDIATE:
